@@ -16,11 +16,30 @@ function letterCount(text: string): number {
   return text.replace(/[\s\p{P}\p{S}]/gu, '').length
 }
 
+/**
+ * Split after CJK/Latin sentence-ending punctuation.
+ *
+ * 不用 `split(/(?<=[。！？!?；;])/)`：后行断言在 WebKitGTK 2.38 的
+ * JavaScriptCore 上会抛 "invalid group specifier name"（该版本尚未实现
+ * lookbehind），桌面端 Linux 构建因此无法渲染 Markdown。
+ */
+function splitAfterSentenceEnd(text: string): string[] {
+  const pieces: string[] = []
+  const re = /[。！？!?；;]/gu
+  let start = 0
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    const end = match.index + match[0].length
+    pieces.push(text.slice(start, end))
+    start = end
+  }
+  pieces.push(text.slice(start))
+  return pieces
+}
+
 /** Last sentence of `text`, extended backwards while it is too short to align. */
 export function lastSentence(text: string): string {
-  const pieces = String(text || '')
-    .replace(/\s+/g, ' ')
-    .split(/(?<=[。！？!?；;])/u)
+  const pieces = splitAfterSentenceEnd(String(text || '').replace(/\s+/g, ' '))
     .map((s) => s.trim())
     .filter(Boolean)
   let out = ''

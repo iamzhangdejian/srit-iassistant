@@ -1030,7 +1030,10 @@ const sanitizeForDisplay = (text: string): string => {
   // Remove empty inline code like `` or ` ` while preserving triple-backtick
   // fenced code blocks (```). Without the lookaround the greedy pair match
   // would eat two of the three fence backticks and break code block rendering.
-  result = result.replace(/(?<!`)`[ \t]*`(?!`)/g, '');
+  //
+  // 左侧用前置字符捕获组代替 (?<!`)：WebKitGTK 2.38 的 JavaScriptCore
+  // 不支持 lookbehind，桌面端会抛 "invalid group specifier name"。
+  result = result.replace(/(^|[^`])(`[ \t]*`)(?!`)/g, '$1');
   result = result.replace(/\(\s*\)/g, '');
   return result;
 };

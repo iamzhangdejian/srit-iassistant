@@ -1,12 +1,63 @@
 import { findTextMatches, normalizeForMatch, type TextMatch } from './sourceLocator'
 
+const SENTENCE_END_RE = /[。！？；!?;]/u
+const CJK_BLOCK_END_RE = /[\p{Script=Han}】）]/u
+const SOURCE_MARKER_RE = /[\u00E0\u2192\uE000-\uF8FF]/u
+
+/**
+ * 等价于原先使用后行断言的切分逻辑：
+ *   - 在 。！？；!?; 之后断开（标点保留在前一段）
+ *   - 连续换行作为分隔符（换行本身丢弃）
+ *   - 汉字 / 】 / ） 后若跟随空白 + 私有区标记字符，则在汉字后断开并丢弃标记
+ *
+ * 不用 lookbehind 是因为 WebKitGTK 2.38 的 JavaScriptCore 尚未实现该特性，
+ * Linux 桌面端会抛 "invalid group specifier name"。
+ */
+function splitSourceScope(scope: string): string[] {
+  const parts: string[] = []
+  const n = scope.length
+  let start = 0
+  let i = 0
+  while (i < n) {
+    const ch = scope[i]
+    if (ch === '\n') {
+      parts.push(scope.slice(start, i))
+      while (i < n && scope[i] === '\n') i++
+      start = i
+      continue
+    }
+    if (SENTENCE_END_RE.test(ch)) {
+      i++
+      parts.push(scope.slice(start, i))
+      start = i
+      continue
+    }
+    if (CJK_BLOCK_END_RE.test(ch)) {
+      let j = i + 1
+      while (j < n && /\s/u.test(scope[j])) j++
+      if (j < n && SOURCE_MARKER_RE.test(scope[j])) {
+        i++
+        parts.push(scope.slice(start, i))
+        j++
+        while (j < n && /\s/u.test(scope[j])) j++
+        start = j
+        i = j
+        continue
+      }
+    }
+    i++
+  }
+  parts.push(scope.slice(start))
+  return parts
+}
+
 /** Exact fragments for parsers that serialize table columns in a different order.
  * Every returned range is independently checked. Callers must report partial
  * coverage; unmatched text is never included in a highlight.
  */
 export function findSourceFragments(pages: string[], scope: string): Array<TextMatch & { page: number; quote: string }> {
   const table = scope.includes('|')
-  const parts = table ? scope.split(/[|\n]/u) : scope.split(/(?<=[。！？；!?;])|\n+|(?<=[\p{Script=Han}】）])\s*[à→\uE000-\uF8FF]\s*/u)
+  const parts = table ? scope.split(/[|\n]/u) : splitSourceScope(scope)
   const candidates = new Set<string>()
   for (const part of parts) {
     const clean = part.trim()
