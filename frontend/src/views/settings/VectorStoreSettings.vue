@@ -789,6 +789,9 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
+  // 只有一行卡片时（如仅 env 的 SQLite + “添加数据库”），不要让
+  // grid 的隐式行撑满剩余高度：否则卡片会被拉成一整列高、内容悬空。
+  align-content: start;
 
   .store-card--add {
     width: 100%;
