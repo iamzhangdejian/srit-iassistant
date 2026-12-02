@@ -79,6 +79,12 @@ type AgentEngine struct {
 	// CJK and tool output often enough that the number the provider counted is
 	// the only trustworthy one until the conversation shrinks.
 	learnedPromptTokens int
+	// lastCompactionRound is the round of the last successful threshold
+	// compaction, or 0. It keeps a run from summarizing every round: each
+	// compaction is a full generation, and a run that compacts, grows back and
+	// compacts again spends most of its wall clock inside the summarizer.
+	lastCompactionRound int
+
 	// compactionExhaustedAt is the message count at which compaction last
 	// reported it could free nothing. Below that count the answer has not
 	// changed, so there is no reason to spend another summarization call.

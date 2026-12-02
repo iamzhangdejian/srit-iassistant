@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -17,6 +19,12 @@ const (
 	readDocumentMaxLimit     = 100
 	readDocumentMaxContext   = 5
 	readDocumentMaxMatches   = 20
+	// readDocumentPageBudget caps one page of chunks in runes. A page is a
+	// message the model pays for on every following round, and the observed
+	// failure mode was three 20k-pages of the same document in one turn: the
+	// context then has to be compacted every round. Paging on a smaller page
+	// costs one extra tool call and saves minutes of summarization.
+	readDocumentPageBudget   = 6000
 	readDocumentScanPageSize = 100
 	// readDocumentChunkOverhead approximates the per-chunk tags and handles
 	// the model rendering adds around each chunk's content.
@@ -94,6 +102,12 @@ type ReadDocumentTool struct {
 	knowledgeService interfaces.KnowledgeService
 	chunkService     interfaces.ChunkService
 	searchTargets    types.SearchTargets
+
+	// seen remembers the pages already handed to the model, per session, so a
+	// repeat read of the same offset is answered with a pointer instead of
+	// the same 20k characters again.
+	seenMu sync.Mutex
+	seen   map[string]map[string]bool
 }
 
 // NewReadDocumentTool creates a new read_document tool.
@@ -159,6 +173,25 @@ func (t *ReadDocumentTool) Execute(ctx context.Context, args json.RawMessage) (*
 	knowledge, chunk, err := t.resolveTarget(ctx, id)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
+	}
+	if chunk == nil && query == "" && t.alreadyReturned(ctx, knowledge.ID, offset) {
+		return &types.ToolResult{
+			Success: true,
+			Output: fmt.Sprintf(
+				"<document id=%q title=%q>\n"+
+					"  <already_read offset=%d/>\n"+
+					"  <note>This page was already returned earlier in this conversation. "+
+					"Use next_offset from that result to continue, or pass query to jump to a passage, "+
+					"instead of re-reading the same range.</note>\n</document>",
+				knowledge.ID, knowledge.Title, offset),
+			Data: map[string]interface{}{
+				"knowledge_id":         knowledge.ID,
+				"title":                knowledge.Title,
+				"offset":               offset,
+				"already_read":         true,
+				"duplicate_suppressed": true,
+			},
+		}, nil
 	}
 
 	var matchers []*regexp.Regexp
@@ -324,7 +357,7 @@ func (t *ReadDocumentTool) readPage(
 			},
 		}, nil
 	}
-	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
+	chunks = fitChunksToBudget(chunks, readDocumentPageLimit(ctx))
 	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), t.tenantFor(knowledge), chunks)
 
 	rows := make([]readChunkRow, 0, len(chunks))
@@ -424,6 +457,8 @@ func (t *ReadDocumentTool) readByQuery(
 	tenantID := t.tenantFor(knowledge)
 	// Stop collecting before the registry's head/tail truncation would cut
 	// rows in the middle; the header and tags take the remaining share.
+	// A query result is already narrowed to matches, so it keeps the
+	// registry's ceiling; only whole pages are capped (see readPage).
 	budget := OutputBudget(ctx) * 4 / 5
 	used := 0
 	// The model renders text in XML elements. Budget for the escaped
@@ -701,4 +736,40 @@ func formatParseStatus(status string) string {
 	default:
 		return status
 	}
+}
+
+// readDocumentPageLimit is the rune budget of one page: the registry's output
+// ceiling, tightened to readDocumentPageBudget.
+func readDocumentPageLimit(ctx context.Context) int {
+	budget := OutputBudget(ctx) * 4 / 5
+	if budget > readDocumentPageBudget {
+		budget = readDocumentPageBudget
+	}
+	return budget
+}
+
+// alreadyReturned records (session, document, offset) and reports whether this
+// exact page was handed to the model before. Sessions are kept apart so a tool
+// instance shared by more than one chat cannot suppress another chat's read.
+func (t *ReadDocumentTool) alreadyReturned(ctx context.Context, knowledgeID string, offset int) bool {
+	sessionID := resolveSessionID(ctx)
+	if sessionID == "" || knowledgeID == "" {
+		return false
+	}
+	key := knowledgeID + "#" + strconv.Itoa(offset)
+	t.seenMu.Lock()
+	defer t.seenMu.Unlock()
+	if t.seen == nil {
+		t.seen = make(map[string]map[string]bool)
+	}
+	pages := t.seen[sessionID]
+	if pages == nil {
+		pages = make(map[string]bool)
+		t.seen[sessionID] = pages
+	}
+	if pages[key] {
+		return true
+	}
+	pages[key] = true
+	return false
 }

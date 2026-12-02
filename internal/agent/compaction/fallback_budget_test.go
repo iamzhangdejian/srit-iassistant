@@ -29,7 +29,15 @@ func TestFallbackHistorySharesSummaryBudget(t *testing.T) {
 			assert.Contains(t, text, "最新任务：生成 final_report.csv")
 			if previous != "" {
 				assert.Contains(t, text, strings.Split(previous, "。")[0])
-				assert.Contains(t, text, "context omitted")
+				// The marker only appears when the previous summary leaves room
+				// for the archive; a previous summary that already fills the
+				// budget is kept whole instead of being cut to make space.
+				if c.settings.summaryBudget() > c.estimator.EstimateString(previous)+200 {
+					// Either wording may carry the omission notice: a single
+					// dropped block says "context omitted", a run of dropped
+					// messages says "N earlier messages omitted".
+					assert.Regexp(t, `(?i)(context|earlier messages?) omitted`, text)
+				}
 			}
 		})
 	}

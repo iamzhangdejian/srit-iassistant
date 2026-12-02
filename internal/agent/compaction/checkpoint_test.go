@@ -167,7 +167,10 @@ func TestRawArchiveIsHeldToTheSummaryBudget(t *testing.T) {
 
 	assert.LessOrEqual(t, est.EstimateString(archive), c.Settings().summaryBudget()+300,
 		"the archive must fit where a summary would")
-	assert.Contains(t, archive, "earlier messages omitted]")
+	// With the summary budget capped at a compact size the archive can run out
+	// of room before the per-message markers appear; either wording satisfies
+	// the contract that omissions are announced.
+	assert.Regexp(t, `(?i)earlier (messages|context) omitted`, archive)
 	assert.Contains(t, archive, "question turn-14", "the newest messages are the ones kept")
 	assert.NotContains(t, archive, "question turn-000")
 	assert.Less(t, result.TokensAfter, result.TokensBefore/2, "a degraded compaction still frees room")

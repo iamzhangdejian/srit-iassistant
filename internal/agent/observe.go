@@ -27,7 +27,11 @@ const (
 	// minFreedFraction is the reciprocal of the share of the context a
 	// compaction must reclaim to count as having worked. Below it, the
 	// summarization call costs more than the room it bought.
-	minFreedFraction = 20 // 5%
+	minFreedFraction = 10 // 10%
+	// compactionCooldownRounds is how many rounds must pass before another
+	// threshold compaction is worth paying for. Inside the cooldown the engine
+	// trims tool results instead, which costs no generation at all.
+	compactionCooldownRounds = 3
 )
 
 // manageContextWindow summarizes older conversation away when the context has
@@ -80,6 +84,13 @@ func (e *AgentEngine) runCompaction(
 	// once the loop appends new rounds there is new history to summarize, and
 	// the earlier "nothing to compact" no longer describes the context.
 	if e.compactionExhaustedAt > 0 && len(messages) <= e.compactionExhaustedAt {
+		return messages, false
+	}
+
+	if e.coolingDown(round, reason) {
+		logger.Infof(ctx, "[Agent][Round-%d] Compacted at round %d; cooling down for %d rounds "+
+			"and trimming tool results instead of summarizing again",
+			round, e.lastCompactionRound, compactionCooldownRounds)
 		return messages, false
 	}
 
@@ -145,6 +156,7 @@ func (e *AgentEngine) runCompaction(
 	// silently skip every later compaction, including overflow recovery,
 	// until the message count climbs back above it.
 	e.compactionExhaustedAt = 0
+	e.lastCompactionRound = round
 
 	return result.Messages, true
 }
@@ -1224,4 +1236,15 @@ func (e *AgentEngine) buildMessagesWithLLMContext(
 	messages = append(messages, userMsg)
 
 	return messages
+}
+
+// coolingDown reports whether a compaction at this round would pay for work the
+// run already did. Only routine threshold compactions cool down: an overflow is
+// the provider telling us the context does not fit, which no amount of trimming
+// replaces.
+func (e *AgentEngine) coolingDown(round int, reason compaction.Reason) bool {
+	if reason != compaction.ReasonThreshold || e.lastCompactionRound <= 0 {
+		return false
+	}
+	return round-e.lastCompactionRound < compactionCooldownRounds
 }

@@ -22,6 +22,16 @@ const DefaultReserveTokens = 16384
 // context grew to, it comes out of a compaction at roughly summary + this,
 // which is far below any sane threshold, so the next round cannot immediately
 // re-trigger.
+// summaryBudgetCeiling caps one summarization reply. A summary is a full
+// generation round-trip on every compaction, and generation is the slow part:
+// on a gateway measured at ~18 tokens/s a 3000-token summary costs 150s. The
+// retained tail already carries recent history verbatim, so the summary only
+// has to keep the user's asks and the unfinished work.
+const summaryBudgetCeiling = 1024
+
+// summaryBudgetFloor keeps a tiny window from producing a one-line summary.
+const summaryBudgetFloor = 512
+
 const DefaultKeepRecentTokens = 20000
 
 // Settings configures when compaction runs and how much it keeps.
@@ -122,7 +132,10 @@ func (s Settings) summaryBudget() int {
 	if s.KeepRecentTokens > 0 && s.KeepRecentTokens < budget {
 		budget = s.KeepRecentTokens
 	}
-	return max(budget, 1024)
+	if budget > summaryBudgetCeiling {
+		budget = summaryBudgetCeiling
+	}
+	return max(budget, summaryBudgetFloor)
 }
 
 // summarizerInputBudget is how much transcript one summarization request can
