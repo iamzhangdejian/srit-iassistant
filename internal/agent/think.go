@@ -628,9 +628,16 @@ func (e *AgentEngine) callLLMWithRetry(
 		// real number before compacting: compaction sizes its reserve from the
 		// completion budget, which is itself capped by the window, so shrinking
 		// history alone would leave the same oversized max_tokens in the retry.
-		if window := compaction.ParseContextWindow(err); window > 0 {
+		window := compaction.ParseContextWindow(err)
+		if window > 0 {
 			e.AdoptLearnedContextWindow(window)
 		}
+		// The provider also names the prompt it counted. Our estimate can sit
+		// thousands of tokens below that for CJK history and tool output, and
+		// the retry is sized from the estimate alone: one 32k model answered a
+		// 16385-token prompt with "you requested 16384 output tokens" twice
+		// because the second attempt still trusted the estimate.
+		e.recordOverflowSizing(window, compaction.ParseOverflowInputTokens(err))
 		// The engine's copy stays unsanitized. Sanitizing merges consecutive
 		// same-role messages, and the summary is a `user` message that can end
 		// up adjacent to a real one — merging them folds live conversation

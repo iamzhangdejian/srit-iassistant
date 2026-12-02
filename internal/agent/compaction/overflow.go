@@ -59,6 +59,13 @@ var nonOverflowPatterns = []*regexp.Regexp{
 // none: probing it up front is not possible in the protocol, and guessing
 // high (DefaultMaxContextTokens) is what lets a 32k model reject a request
 // sized for a 200k one.
+// overflowInputPatterns match the prompt half of a context-window rejection:
+// "your prompt contains at least 8193 input tokens".
+var overflowInputPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`prompt (?:contains|has) (?:at least )?(\d+) input tokens`),
+	regexp.MustCompile(`(\d+) input tokens`),
+}
+
 var contextWindowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)maximum context length is (\d+)`),
 	regexp.MustCompile(`(?i)maximum context length of (\d+)`),
@@ -73,6 +80,27 @@ var contextWindowPatterns = []*regexp.Regexp{
 //
 // Only messages that were already classified as overflows are worth parsing;
 // the numbers in unrelated errors mean something else entirely.
+// ParseOverflowInputTokens returns the prompt size a provider counted when it
+// rejected a request as too large, or 0 when the message does not say.
+//
+// The estimate this engine keeps undercounts CJK text and tool output, so after
+// one rejection the provider's own number is the only figure worth planning
+// from: it also already includes the provider's own scaffolding.
+func ParseOverflowInputTokens(err error) int {
+	if err == nil || !IsOverflowError(err) {
+		return 0
+	}
+	message := strings.ToLower(err.Error())
+	for _, re := range overflowInputPatterns {
+		if m := re.FindStringSubmatch(message); len(m) > 1 {
+			if value, convErr := strconv.Atoi(m[1]); convErr == nil && value > 0 {
+				return value
+			}
+		}
+	}
+	return 0
+}
+
 func ParseContextWindow(err error) int {
 	if err == nil || !IsOverflowError(err) {
 		return 0

@@ -74,6 +74,11 @@ type AgentEngine struct {
 	// the next conversation starts with it instead of re-learning it the hard
 	// way.
 	learnedContextWindow int
+	// learnedPromptTokens is the prompt size a provider stated in an overflow
+	// rejection. It is a floor for the next request: our estimator undercounts
+	// CJK and tool output often enough that the number the provider counted is
+	// the only trustworthy one until the conversation shrinks.
+	learnedPromptTokens int
 	// compactionExhaustedAt is the message count at which compaction last
 	// reported it could free nothing. Below that count the answer has not
 	// changed, so there is no reason to spend another summarization call.

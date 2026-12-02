@@ -178,6 +178,40 @@ func (c *Client) convertMessages(messages []api.Message) []wireMessage {
 
 // contentParts flattens rich content to plain text for vendors that only
 // accept strings (WeKnora Cloud), otherwise returns the parts as-is.
+// attachRuntimeNotice folds the per-request notice into the leading
+// instruction message. Strict providers (a vLLM-backed Qwen gateway among them)
+// answer 400 "System message must be at the beginning" when a system message
+// arrives anywhere after the first turn, so appending the notice as its own
+// system message at the end of the conversation fails the whole request - the
+// user sees the run stop with no answer at all.
+func attachRuntimeNotice(messages []wireMessage, notice string) []wireMessage {
+	if len(messages) > 0 && (messages[0].Role == "system" || messages[0].Role == "developer") {
+		messages[0].Content = appendNotice(messages[0].Content, notice)
+		return messages
+	}
+	return append([]wireMessage{{Role: "system", Content: notice}}, messages...)
+}
+
+// appendNotice appends the notice to whichever content shape the message
+// already carries: plain text for string-only vendors, parts for multimodal.
+func appendNotice(content any, notice string) any {
+	switch value := content.(type) {
+	case nil:
+		return notice
+	case string:
+		if value == "" {
+			return notice
+		}
+		return value + "\n\n" + notice
+	case []wirePart:
+		parts := make([]wirePart, 0, len(value)+1)
+		parts = append(parts, value...)
+		return append(parts, wirePart{Type: "text", Text: notice})
+	default:
+		return content
+	}
+}
+
 func (c *Client) contentParts(parts []wirePart) any {
 	if c.cfg.Settings.SupportsMultiContent {
 		return parts
@@ -200,10 +234,7 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 	s := c.cfg.Settings
 	wireMessages := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
-		wireMessages = append(
-			wireMessages,
-			c.convertMessages([]api.Message{{Role: "system", Content: opts.RuntimeNotice}})...,
-		)
+		wireMessages = attachRuntimeNotice(wireMessages, opts.RuntimeNotice)
 	}
 	body := map[string]any{
 		"model":    c.cfg.Endpoint.Model,

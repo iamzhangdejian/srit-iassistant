@@ -342,8 +342,27 @@ func (e *AgentEngine) clampCompletionBudgetToContext(currentTokens int) int {
 	if e.config == nil || e.config.MaxContextTokens <= 0 {
 		return budget
 	}
-	available := e.config.MaxContextTokens - currentTokens - contextSafetyTokens
+	// An estimate that is lower than what the provider already counted is not
+	// evidence of headroom. Once a rejection named the prompt size, plan from
+	// that number instead of the estimate, or the same request goes out again.
+	// The floor is dropped once compaction has clearly halved the request:
+	// keeping it would size every later round for a history that no longer
+	// exists, and the next rejection re-establishes it.
+	if e.learnedPromptTokens > 0 && currentTokens*2 < e.learnedPromptTokens {
+		e.learnedPromptTokens = 0
+	}
+	promptTokens := max(currentTokens, e.learnedPromptTokens)
+	available := e.config.MaxContextTokens - promptTokens - contextSafetyTokens
 	return max(min(budget, available), 1)
+}
+
+// recordOverflowSizing stores what an overflow rejection said about the request:
+// the window it named and the prompt size it counted. Both are floors for the
+// rest of the run, so a provider that keeps answering 400 still converges.
+func (e *AgentEngine) recordOverflowSizing(window, promptTokens int) {
+	if promptTokens > e.learnedPromptTokens {
+		e.learnedPromptTokens = promptTokens
+	}
 }
 
 // generateEventID generates a unique event ID with type suffix for better traceability

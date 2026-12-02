@@ -443,6 +443,17 @@ func (s *sessionService) AgentQA(
 
 	// Execute agent with streaming (asynchronously)
 	// Events will be emitted to EventBus and handled by the Handler layer
+	// Track whether the run ever streamed answer text. A run can end with tool
+	// steps, an empty transcript and an error - the user then sees a finished
+	// turn with nothing in it, which reads as a hang. When that happens, say so.
+	answerEmitted := false
+	eventBus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		if data, ok := evt.Data.(event.AgentFinalAnswerData); ok && strings.TrimSpace(data.Content) != "" {
+			answerEmitted = true
+		}
+		return nil
+	})
+
 	logger.Info(ctx, "Executing agent with streaming")
 	if req.Resume != nil {
 		_, err = engine.Resume(ctx, sessionID, req.AssistantMessageID, llmContext,
@@ -458,6 +469,16 @@ func (s *sessionService) AgentQA(
 	}
 	if err != nil {
 		logger.Errorf(ctx, "Agent execution failed: %v", err)
+		if !answerEmitted {
+			eventBus.Emit(ctx, event.Event{
+				Type:      event.EventAgentFinalAnswer,
+				SessionID: sessionID,
+				Data: event.AgentFinalAnswerData{
+					Content: agentFailureNotice(err),
+					Done:    true,
+				},
+			})
+		}
 		// Emit error event to the EventBus used by this agent
 		eventBus.Emit(ctx, event.Event{
 			Type:      event.EventError,
@@ -1062,4 +1083,21 @@ func targetsCoverDocument(targets types.SearchTargets, kbID, docID string) bool 
 		}
 	}
 	return false
+}
+
+// agentFailureNotice is the answer shown when a run produced tool results but
+// no answer at all. Without it the transcript ends on the tool timeline and the
+// user is left with an empty bubble, unable to tell a hang from a refusal.
+func agentFailureNotice(err error) string {
+	reason := strings.TrimSpace(err.Error())
+	if idx := strings.IndexAny(reason, "\n"); idx > 0 {
+		reason = reason[:idx]
+	}
+	if len(reason) > 400 {
+		reason = reason[:400] + "…"
+	}
+	return "抱歉，本轮没有生成回答。\n\n" +
+		"原因：" + reason + "\n\n" +
+		"已完成的检索与工具结果保留在上方步骤里。可以直接重试；若反复出现，" +
+		"请在模型设置里确认该模型的上下文窗口，或换用窗口更大的模型。"
 }

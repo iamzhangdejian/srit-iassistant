@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A provider rejects a request for more output than the model can emit, so the
@@ -95,4 +96,22 @@ func TestAdoptLearnedContextWindow(t *testing.T) {
 	assert.Equal(t, 32768, cfg.MaxContextTokens)
 
 	assert.False(t, engine.AdoptLearnedContextWindow(0), "0 means the provider said nothing")
+}
+
+// The estimator undercounts CJK history and tool output. Once a provider has
+// named the prompt size it counted, that number - not the estimate - decides
+// how much output can be requested.
+func TestClampCompletionBudgetUsesProviderPromptSize(t *testing.T) {
+	engine := newTestEngine(t, nil, withMaxContextTokens(32768), withMaxCompletionTokens(24576))
+	base := engine.clampCompletionBudgetToContext(1000)
+	require.Equal(t, 16384, base, "window/2 caps the budget before any rejection")
+
+	engine.recordOverflowSizing(0, 16385)
+	assert.Equal(t, 32768-16385-contextSafetyTokens, engine.clampCompletionBudgetToContext(12000),
+		"the provider's own prompt count replaces the estimate")
+
+	// Compaction that actually shrinks the request drops the stale floor.
+	engine.recordOverflowSizing(0, 16385)
+	_ = engine.clampCompletionBudgetToContext(100)
+	assert.Zero(t, engine.learnedPromptTokens)
 }

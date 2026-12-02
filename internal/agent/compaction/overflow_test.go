@@ -151,3 +151,15 @@ func TestParseContextWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestParseOverflowInputTokens(t *testing.T) {
+	providerError := errors.New(`API request failed with status 400: {"error":{"message":"This model's ` +
+		`maximum context length is 32768 tokens. However, you requested 16384 output tokens and your ` +
+		`prompt contains at least 16385 input tokens, for a total of at least 32769 tokens.` +
+		` (parameter=input_tokens, value=16385)"}}`)
+
+	assert.Equal(t, 16385, ParseOverflowInputTokens(providerError))
+	assert.Equal(t, 0, ParseOverflowInputTokens(errors.New("rate limit reached")),
+		"a non-overflow failure must not yield a sizing number")
+	assert.Equal(t, 0, ParseOverflowInputTokens(nil))
+}
