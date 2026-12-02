@@ -30,6 +30,12 @@ type AgentEngine interface {
 		imageURLs ...[]string,
 	) (*types.AgentState, error)
 
+	// LearnedContextWindow reports the model's context window when a provider
+	// stated it in an overflow rejection during the run, 0 when it never did.
+	// The caller persists it on the model row: the window cannot be discovered
+	// up front, and a wrong assumption is only visible as a rejected request.
+	LearnedContextWindow() int
+
 	// SetMemoryPrompt supplies the long-term memory envelope for this run.
 	// It must be called before Execute; an empty string is a no-op.
 	SetMemoryPrompt(prompt string)

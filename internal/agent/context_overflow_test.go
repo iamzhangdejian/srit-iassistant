@@ -140,3 +140,80 @@ func TestOverflowRecoveryKeepsStructuredHistoryWithoutCompaction(t *testing.T) {
 	require.Len(t, recorder.requests, 2)
 	assert.Contains(t, recorder.requests[1], overflowQueryMarker)
 }
+
+// budgetWireRecorder records the completion budget of every request and
+// rejects the first one the way a 32k vLLM gateway rejects a request sized for
+// a 200k model. Nothing about the prompt is wrong; only max_tokens is.
+type budgetWireRecorder struct {
+	mu       sync.Mutex
+	budgets  []int
+	rejected bool
+}
+
+func (r *budgetWireRecorder) serve(w http.ResponseWriter, req *http.Request) {
+	var body struct {
+		MaxTokens           int `json:"max_tokens"`
+		MaxCompletionTokens int `json:"max_completion_tokens"`
+	}
+	_ = json.NewDecoder(req.Body).Decode(&body)
+	budget := body.MaxTokens
+	if budget == 0 {
+		budget = body.MaxCompletionTokens
+	}
+	r.mu.Lock()
+	r.budgets = append(r.budgets, budget)
+	first := !r.rejected
+	r.rejected = true
+	r.mu.Unlock()
+	if first {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprint(w, `{"error":{"message":"This model's maximum context length is 32768 tokens. `+
+			`However, you requested 24576 output tokens and your prompt contains at least 8193 input tokens, `+
+			`for a total of at least 32769 tokens. Please reduce the length of the input prompt or the number `+
+			`of requested output tokens. (parameter=input_tokens, value=8193)","type":"BadRequestError",`+
+			`"param":"input_tokens","code":400}}`)
+		return
+	}
+	encoded, _ := json.Marshal("Answer.")
+	w.Header().Set("Content-Type", "text/event-stream")
+	_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%s},"+
+		"\"finish_reason\":\"stop\"}]}\n\n", encoded)
+}
+
+// A model row that declares no context window is sized for the 200k default,
+// which a 32k model rejects. The engine must learn the real window from that
+// rejection, shrink the round budget, and answer on the retry — not surface the
+// 400 to the user, and not repeat the same oversized request.
+func TestOverflowRecoveryLearnsContextWindow(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	recorder := &budgetWireRecorder{}
+	server := httptest.NewServer(http.HandlerFunc(recorder.serve))
+	defer server.Close()
+	model := openaicompletions.New(openaicompletions.Config{Endpoint: api.Endpoint{
+		BaseURL: server.URL, Model: "legacy-32k", Client: server.Client(),
+	}})
+	// The default when the model row says nothing.
+	engine := newTestEngine(t, model,
+		withMaxContextTokens(types.DefaultMaxContextTokens), withMaxCompletionTokens(24576))
+
+	messages := []chat.Message{
+		{Role: "system", Content: "You are a careful assistant."},
+		{Role: "user", Content: "关于 ADI-PIA 协议具体有什么作用？"},
+	}
+	response, err := engine.callLLMWithRetry(t.Context(), &messages, nil,
+		&types.AgentState{}, "关于 ADI-PIA 协议具体有什么作用？", 0, "learn-window-session")
+	require.NoError(t, err, "the 400 must be recovered, not surfaced")
+	require.NotNil(t, response)
+
+	assert.Equal(t, 32768, engine.LearnedContextWindow(), "the window named by the provider is kept")
+	assert.Equal(t, 32768, engine.config.MaxContextTokens, "the run continues with the real window")
+
+	recorder.mu.Lock()
+	budgets := append([]int(nil), recorder.budgets...)
+	recorder.mu.Unlock()
+	require.GreaterOrEqual(t, len(budgets), 2)
+	assert.Equal(t, 24576, budgets[0], "the first request is the oversized one that exposes the real window")
+	assert.Equal(t, 16384, budgets[len(budgets)-1],
+		"after learning a 32k window the retry must ask for at most half of it")
+}

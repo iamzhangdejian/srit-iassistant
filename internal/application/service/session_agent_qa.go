@@ -43,6 +43,35 @@ func modelMaxOutputTokens(m *types.Model) int {
 // AgentQA performs agent-based question answering with conversation history and streaming support
 // customAgent is optional - if provided, uses custom agent configuration instead of tenant defaults
 // summaryModelID is optional - if provided, overrides the model from customAgent config
+// persistLearnedContextWindow stores a provider-reported context window on the
+// model row, which is where both the compaction threshold and the per-round
+// completion budget read it from. Only a smaller window is written: an operator
+// who configured one is not overridden by a provider claim, and a builtin model
+// rejects the write without system admin, which is logged rather than fatal.
+func (s *sessionService) persistLearnedContextWindow(
+	ctx context.Context, modelCtx context.Context, modelID string, window int,
+) {
+	if window <= 0 || modelID == "" {
+		return
+	}
+	modelInfo, err := s.modelService.GetModelByID(modelCtx, modelID)
+	if err != nil || modelInfo == nil {
+		logger.Warnf(ctx, "Could not load model %s to record its context window: %v", modelID, err)
+		return
+	}
+	previous := modelInfo.Parameters.ContextWindow
+	if previous > 0 && previous <= window {
+		return
+	}
+	modelInfo.Parameters.ContextWindow = window
+	if err := s.modelService.UpdateModel(modelCtx, modelInfo); err != nil {
+		logger.Warnf(ctx, "Could not record context window %d on model %s: %v", window, modelID, err)
+		return
+	}
+	logger.Infof(ctx, "Recorded provider-declared context window on model %s: %d (was %d)",
+		modelID, window, previous)
+}
+
 func (s *sessionService) AgentQA(
 	ctx context.Context,
 	req *types.QARequest,
@@ -420,6 +449,12 @@ func (s *sessionService) AgentQA(
 			req.Resume.Snapshot, req.Resume.Prompt)
 	} else {
 		_, err = engine.Execute(ctx, sessionID, req.AssistantMessageID, agentQuery, llmContext, agentImageURLs)
+	}
+	// The provider may have told us the model's real window while rejecting a
+	// request as too large. Record it so the next conversation sizes itself
+	// correctly instead of repeating the same rejection.
+	if learned := engine.LearnedContextWindow(); learned > 0 {
+		s.persistLearnedContextWindow(ctx, modelCtx, effectiveModelID, learned)
 	}
 	if err != nil {
 		logger.Errorf(ctx, "Agent execution failed: %v", err)

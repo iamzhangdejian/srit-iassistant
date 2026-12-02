@@ -2,6 +2,7 @@ package compaction
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -49,6 +50,46 @@ var nonOverflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)service unavailable`),
 	regexp.MustCompile(`(?i)rate limit`),
 	regexp.MustCompile(`(?i)too many requests`),
+}
+
+// contextWindowPatterns pull the declared window size out of an overflow
+// error. Self-hosted and OpenAI-compatible gateways state it plainly in the
+// rejection ("This model's maximum context length is 32768 tokens"), which is
+// the only place the real window is ever visible when the model row declares
+// none: probing it up front is not possible in the protocol, and guessing
+// high (DefaultMaxContextTokens) is what lets a 32k model reject a request
+// sized for a 200k one.
+var contextWindowPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)maximum context length is (\d+)`),
+	regexp.MustCompile(`(?i)maximum context length of (\d+)`),
+	regexp.MustCompile(`(?i)maximum context length \((\d+)\)`),
+	regexp.MustCompile(`(?i)maximum context length (\d+)`),
+	regexp.MustCompile(`(?i)exceeds (?:the )?(?:model'?s )?maximum context length(?: of| is)?\s*\(?(\d+)`),
+	regexp.MustCompile(`(?i)context length(?: of| is)?\s*\(?(\d+)`),
+}
+
+// ParseContextWindow extracts the model's context window from an overflow
+// error message. Returns 0 when the provider did not name a number.
+//
+// Only messages that were already classified as overflows are worth parsing;
+// the numbers in unrelated errors mean something else entirely.
+func ParseContextWindow(err error) int {
+	if err == nil || !IsOverflowError(err) {
+		return 0
+	}
+	msg := err.Error()
+	for _, p := range contextWindowPatterns {
+		m := p.FindStringSubmatch(msg)
+		if len(m) != 2 {
+			continue
+		}
+		n, convErr := strconv.Atoi(m[1])
+		if convErr != nil || n <= 0 {
+			continue
+		}
+		return n
+	}
+	return 0
 }
 
 // IsOverflowError reports whether a failed LLM call failed because the request

@@ -62,3 +62,37 @@ func TestWorkWaitToolTimeoutCoversTheWait(t *testing.T) {
 	assert.Equal(t, 330*time.Second, toolExecutionTimeout("work_wait", `{"wait_sec":999}`))
 	assert.Equal(t, 90*time.Second, toolExecutionTimeout("work_wait"))
 }
+
+func TestCompletionTokenBudgetRespectsContextWindow(t *testing.T) {
+	// A 32k model cannot reserve 24576 tokens for the answer: with an 8k prompt
+	// the provider rejects the request before generating anything, which is the
+	// failure this cap exists to prevent.
+	small := &types.AgentConfig{MaxContextTokens: 32768}
+	assert.Equal(t, 16384, completionTokenBudgetFor(small))
+
+	// Large windows keep the configured budget untouched.
+	large := &types.AgentConfig{MaxContextTokens: 200000}
+	assert.Equal(t, types.DefaultSmartReasoningMaxCompletionTokens, completionTokenBudgetFor(large))
+
+	// The floor keeps a tiny window from producing an unusable budget.
+	tiny := &types.AgentConfig{MaxContextTokens: 4096}
+	assert.Equal(t, 2048, completionTokenBudgetFor(tiny))
+
+	// A model-declared output limit still wins.
+	limited := &types.AgentConfig{MaxContextTokens: 32768, ModelMaxOutputTokens: 4096}
+	assert.Equal(t, 4096, completionTokenBudgetFor(limited))
+}
+
+func TestAdoptLearnedContextWindow(t *testing.T) {
+	cfg := &types.AgentConfig{MaxContextTokens: types.DefaultMaxContextTokens}
+	engine := &AgentEngine{config: cfg}
+
+	assert.True(t, engine.AdoptLearnedContextWindow(32768), "a smaller provider-declared window is adopted")
+	assert.Equal(t, 32768, cfg.MaxContextTokens)
+	assert.Equal(t, 32768, engine.LearnedContextWindow())
+
+	assert.False(t, engine.AdoptLearnedContextWindow(200000), "a larger claim does not override the setting")
+	assert.Equal(t, 32768, cfg.MaxContextTokens)
+
+	assert.False(t, engine.AdoptLearnedContextWindow(0), "0 means the provider said nothing")
+}

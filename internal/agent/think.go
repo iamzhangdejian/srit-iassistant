@@ -622,6 +622,15 @@ func (e *AgentEngine) callLLMWithRetry(
 		e.overflowRecovered = true
 		logger.Warnf(ctx, "[Agent][Round-%d] Provider rejected the request as too large; "+
 			"compacting and retrying once: %v", round, err)
+		// A provider that names its window is the only source of truth we have
+		// when the model row declares none, and the guess (200k) is what made
+		// this request too large for a 32k model in the first place. Adopt the
+		// real number before compacting: compaction sizes its reserve from the
+		// completion budget, which is itself capped by the window, so shrinking
+		// history alone would leave the same oversized max_tokens in the retry.
+		if window := compaction.ParseContextWindow(err); window > 0 {
+			e.AdoptLearnedContextWindow(window)
+		}
 		// The engine's copy stays unsanitized. Sanitizing merges consecutive
 		// same-role messages, and the summary is a `user` message that can end
 		// up adjacent to a real one — merging them folds live conversation

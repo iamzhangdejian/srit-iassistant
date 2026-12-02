@@ -15,6 +15,7 @@ import (
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	webfetch "github.com/Tencent/WeKnora/internal/infrastructure/web_fetch"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
@@ -233,7 +234,71 @@ func completionTokenBudgetFor(cfg *types.AgentConfig) int {
 	if modelLimit > 0 {
 		budget = min(budget, modelLimit)
 	}
+	// An output budget is also capped by the window it shares with the prompt.
+	// 24576 is a sensible ceiling for a 200k model and three quarters of a 32k
+	// one, where it leaves no room for the turn's own prompt: the provider
+	// answers 400 "you requested 24576 output tokens and your prompt contains
+	// at least 8193" before a single token is generated. Reserving half the
+	// window for the answer keeps the same ceiling on large models and makes
+	// small ones usable.
+	if cfg != nil && cfg.MaxContextTokens > 0 {
+		share := max(cfg.MaxContextTokens/maxCompletionWindowShare, minCompletionBudget)
+		budget = min(budget, share)
+	}
 	return budget
+}
+
+// maxCompletionWindowShare is how many parts of the context window the answer
+// may claim at most: 2 means "no more than half", leaving the rest to the
+// prompt, the tool schemas and the provider's own scaffolding.
+const maxCompletionWindowShare = 2
+
+// minCompletionBudget floors the window-derived cap. Below this a model would
+// be answering in sentence fragments, which is worse than letting the provider
+// reject an over-long prompt where the user can see it.
+const minCompletionBudget = 1024
+
+// LearnedContextWindow reports the window a provider named in an overflow
+// rejection during this run (0 when it never said). The service layer persists
+// it on the model row after the run.
+func (e *AgentEngine) LearnedContextWindow() int {
+	return e.learnedContextWindow
+}
+
+// AdoptLearnedContextWindow shrinks this run's window to the number the
+// provider stated. Only a smaller value is adopted: an operator's configured
+// window is not overridden upward by a provider's claim, and re-adopting the
+// same value would only log noise.
+func (e *AgentEngine) AdoptLearnedContextWindow(window int) bool {
+	if window <= 0 || e.config == nil {
+		return false
+	}
+	if e.config.MaxContextTokens > 0 && e.config.MaxContextTokens <= window {
+		return false
+	}
+	previous := e.config.MaxContextTokens
+	e.config.MaxContextTokens = window
+	e.learnedContextWindow = window
+	// The compactor was built from the old window at construction and keeps
+	// its settings for the life of the run. Left alone it would measure history
+	// against 200k and free nothing, which is exactly the assumption that made
+	// the request too large. Rebuild it against the real window, with the
+	// reserve recomputed from the now smaller completion budget.
+	if e.compactor != nil {
+		e.compactor = compaction.New(e.chatModel, e.tokenEstimator, compaction.Settings{
+			Enabled:          true,
+			MaxContextTokens: window,
+			ReserveTokens:    e.contextReserveTokens(),
+			KeepRecentTokens: e.config.CompactionKeepRecentTokens,
+			MaxSummaryTokens: e.getCompletionTokenBudget(),
+			StallTimeout:     e.getLLMStallTimeout(),
+		})
+	}
+	logger.Warnf(context.Background(),
+		"[Agent] Provider declared a %d-token context window; shrinking this run from %d so the "+
+			"completion budget and compaction fit, and recording it on the model after the run",
+		window, previous)
+	return true
 }
 
 // contextReserveTokens is the part of the window that history may not occupy,

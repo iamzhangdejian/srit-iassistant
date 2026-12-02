@@ -3255,6 +3255,7 @@ func (e *installAgentEngine) Execute(
 	}
 	return &types.AgentState{IsComplete: true}, nil
 }
+func (e *installAgentEngine) LearnedContextWindow() int                            { return 0 }
 func (e *installAgentEngine) SetMemoryPrompt(string)                               {}
 func (e *installAgentEngine) SetSteerSink(sink types.SteerSink)                    { e.sink = sink }
 func (e *installAgentEngine) SetContextCheckpointSink(types.ContextCheckpointSink) {}

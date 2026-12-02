@@ -91,3 +91,63 @@ func TestResponseHitContextLimit(t *testing.T) {
 	assert.False(t, ResponseHitContextLimit(&types.ChatResponse{FinishReason: "length"}, window, budget))
 	assert.False(t, ResponseHitContextLimit(nil, window, budget))
 }
+
+// ParseContextWindow is the only way a model row ever learns its real window:
+// the protocol has no "describe yourself" call, and self-hosted gateways this
+// project talks to (vLLM, LM Studio, Ollama) all name the number when they
+// reject a request.
+func TestParseContextWindow(t *testing.T) {
+	cases := []struct {
+		name string
+		err  string
+		want int
+	}{
+		{
+			name: "vllm 400 naming window, output budget and prompt size",
+			err: `LLM call failed: create chat completion stream: API request failed with status 400: {"error":{"message":"This model's maximum context length is 32768 tokens. However, you requested 24576 output tokens and your prompt contains at least 8193 input tokens, for a total of at least 32769 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=8193)","type":"BadRequestError","param":"input_tokens","code":400}}`,
+			want: 32768,
+		},
+		{
+			name: "openai style with 'of'",
+			err:  "Requested token count exceeds the model's maximum context length of 131072 tokens",
+			want: 131072,
+		},
+		{
+			name: "parenthesised window",
+			err:  "Input length (265330) exceeds model's maximum context length (262144).",
+			want: 262144,
+		},
+		{
+			// The number is only trusted in a message already classified as an
+			// overflow; a stray mention of a window in an unrelated error must
+			// not be written onto the model row.
+			name: "window mentioned outside an overflow",
+			err:  "the model's context length is 8192 tokens but the request was rejected for another reason",
+			want: 0,
+		},
+		{
+			name: "overflow without a number",
+			err:  "prompt is too long",
+			want: 0,
+		},
+		{
+			name: "not an overflow at all",
+			err:  "rate limit reached for requests",
+			want: 0,
+		},
+		{
+			name: "nil",
+			err:  "",
+			want: 0,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			if tc.err != "" {
+				err = errors.New(tc.err)
+			}
+			assert.Equal(t, tc.want, ParseContextWindow(err))
+		})
+	}
+}

@@ -68,6 +68,12 @@ type AgentEngine struct {
 	// history size was never the problem, and looping on it burns the round
 	// budget without changing anything.
 	overflowRecovered bool
+	// learnedContextWindow is the window a provider named in an overflow
+	// rejection during this run. Zero means it never said. The service layer
+	// reads it after Execute to persist the real window on the model row, so
+	// the next conversation starts with it instead of re-learning it the hard
+	// way.
+	learnedContextWindow int
 	// compactionExhaustedAt is the message count at which compaction last
 	// reported it could free nothing. Below that count the answer has not
 	// changed, so there is no reason to spend another summarization call.

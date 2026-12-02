@@ -744,8 +744,9 @@ func TestClampCompletionBudgetToContext(t *testing.T) {
 	engine := newTestEngine(t, &mockChat{},
 		withMaxContextTokens(32000), withMaxCompletionTokens(24576))
 
-	// Plenty of room: the configured budget is untouched.
-	require.Equal(t, 24576, engine.clampCompletionBudgetToContext(1000))
+	// A 32k window cannot give the answer 24576 tokens even with an empty
+	// prompt: half the window is the ceiling, so the prompt keeps room.
+	require.Equal(t, 16000, engine.clampCompletionBudgetToContext(1000))
 
 	// Filling up: the budget shrinks to what is actually left.
 	require.Equal(t, 32000-20000-contextSafetyTokens,
