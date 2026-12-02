@@ -1246,7 +1246,9 @@ function createDefaultUIState(): UploadUIState {
     imageVectorEnabled: false,
     imageActions: mergeImageActions(),
     asrConfig: { enabled: false, modelId: '', language: '' },
-    questionGenerationConfig: { enabled: true, questionCount: 3, customInstructions: '' },
+    // OEM：内网慢模型下，逐分块的问题生成会把批量入库拖到数小时并触发
+    // document_process_timeout。默认关闭，需要的用户可在处理配置里手动打开。
+    questionGenerationConfig: { enabled: false, questionCount: 3, customInstructions: '' },
     nodeExtractConfig: {
       enabled: false,
       text: '',
@@ -1301,7 +1303,7 @@ function initFromKbInfo(kb: any) {
       language: kb.asr_config?.language || '',
     },
     questionGenerationConfig: {
-      enabled: kb.question_generation_config?.enabled ?? true,
+      enabled: kb.question_generation_config?.enabled ?? false,
       questionCount: kb.question_generation_config?.question_count || 3,
       customInstructions: kb.question_generation_config?.custom_instructions || '',
     },

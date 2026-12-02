@@ -1022,7 +1022,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     },
     questionGenerationConfig: {
       modelId: '',
-      enabled: true,
+      enabled: false,
       questionCount: 3,
       customInstructions: ''
     },
