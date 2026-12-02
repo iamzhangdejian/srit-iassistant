@@ -539,6 +539,21 @@ func (e *AgentEngine) runToolCallAnswered(
 		}
 	}
 
+	// A model repeating an identical call is not searching any more: the tool
+	// answers the same thing every time, and each repeat costs a full round of
+	// prompt tokens. Say so explicitly instead of dispatching it again.
+	if nudge, refuse := e.noteRepeatedCall(tc.Function.Name, args); refuse {
+		logger.Warnf(ctx, "%s Refusing a call that repeats tool=%s with identical arguments",
+			toolTag, tc.Function.Name)
+		return types.ToolCall{
+			ID:               tc.ID,
+			Name:             tc.Function.Name,
+			Args:             args,
+			ProviderMetadata: tc.ProviderMetadata,
+			Result:           &types.ToolResult{Success: false, Error: nudge},
+		}
+	}
+
 	// Keep the provider-visible proxy call intact; resolve a separate target
 	// identity for live events, persisted presentation and tracing.
 	var target *types.ToolCallTarget
@@ -708,6 +723,11 @@ func (e *AgentEngine) runToolCallAnswered(
 	if toolCall.Result != nil && toolCall.Result.Error != "" {
 		logger.Debugf(ctx, "%s Tool error: %s", toolTag, toolCall.Result.Error)
 	}
+	// Only successful calls feed the stall guard: identical *failed* calls have
+	// their own retry-and-pivot handling, and that path must keep its shape.
+	if toolCall.Result != nil && toolCall.Result.Success {
+		e.noteSuccessfulCall(tc.Function.Name, args)
+	}
 
 	return toolCall
 }
@@ -725,4 +745,57 @@ func webFetchValidatesReferences(tc types.LLMToolCall) bool {
 		}
 	}
 	return true
+}
+
+// repeatedCallNudgeAt is the repeat count from which an identical call (same
+// tool, same arguments) is answered with an instruction instead of being run.
+// Below it the model may still be paginating legitimately.
+const repeatedCallNudgeAt = 3
+
+// repeatedCallStopAt is the count after which the instruction tells the model
+// to stop calling tools altogether: by then it has been told twice that the
+// answer will not change.
+const repeatedCallStopAt = 6
+
+// noteSuccessfulCall counts an identical call that produced a result. Repeats
+// of a call that keeps failing are handled by the retry-and-pivot path instead.
+func (e *AgentEngine) noteSuccessfulCall(name string, args map[string]any) {
+	if e.toolCallSeen == nil {
+		e.toolCallSeen = make(map[string]int)
+	}
+	e.toolCallSeen[name+"\x00"+canonicalCallArgs(args)]++
+}
+
+// noteRepeatedCall reports whether an identical call has already succeeded
+// enough times that running it again cannot teach the model anything.
+func (e *AgentEngine) noteRepeatedCall(name string, args map[string]any) (string, bool) {
+	if e.toolCallSeen == nil {
+		e.toolCallSeen = make(map[string]int)
+	}
+	key := name + "\x00" + canonicalCallArgs(args)
+	count := e.toolCallSeen[key]
+	if count < repeatedCallNudgeAt {
+		return "", false
+	}
+	if count >= repeatedCallStopAt {
+		return fmt.Sprintf("The call to %s with exactly these arguments has already run %d times and "+
+			"returned the same result each time. Stop calling tools for this question: write the answer "+
+			"now from what you have already read, and state plainly what the material does not cover.", name, count), true
+	}
+	return fmt.Sprintf("This exact call to %s has already run %d times and returned the same result. "+
+		"Repeating it cannot change the answer. Either read the whole document without a search "+
+		"query, try a different keyword, or answer from what you have already read.", name, count), true
+}
+
+// canonicalCallArgs renders arguments in a stable order so that the same call
+// maps to the same repeat key.
+func canonicalCallArgs(args map[string]any) string {
+	if len(args) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(args)
+	if err != nil {
+		return fmt.Sprintf("%v", args)
+	}
+	return string(encoded)
 }

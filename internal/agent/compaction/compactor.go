@@ -210,9 +210,15 @@ func (c *Compactor) summarize(
 		{Role: "system", Content: summarizationSystemPrompt},
 		{Role: "user", Content: buildSummarizationPrompt(messages, omitted, previousSummary, instructions)},
 	}
+	// Summarizing is transcription, not reasoning. With thinking on, the
+	// summarizer spends a minute of wall clock "reasoning" (observed 55s per
+	// call at this gateway's throughput) before writing the same summary it
+	// would have written straight away.
+	noThinking := false
 	opts := &chat.ChatOptions{
 		Temperature:    0.3, // low temperature for factual summarization
 		MaxTokens:      maxTokens,
+		Thinking:       &noThinking,
 		CacheRetention: chat.CacheRetentionNone,
 	}
 	var lastErr error

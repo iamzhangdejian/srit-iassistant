@@ -84,6 +84,11 @@ type AgentEngine struct {
 	// compaction is a full generation, and a run that compacts, grows back and
 	// compacts again spends most of its wall clock inside the summarizer.
 	lastCompactionRound int
+	// toolCallSeen counts identical tool calls (same tool, same arguments)
+	// within this run. A model that repeats one is not searching any more, and
+	// the tool is guaranteed to answer the same way, so the repeat is answered
+	// with an instruction instead of another execution.
+	toolCallSeen map[string]int
 
 	// compactionExhaustedAt is the message count at which compaction last
 	// reported it could free nothing. Below that count the answer has not

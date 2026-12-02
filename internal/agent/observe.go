@@ -31,7 +31,7 @@ const (
 	// compactionCooldownRounds is how many rounds must pass before another
 	// threshold compaction is worth paying for. Inside the cooldown the engine
 	// trims tool results instead, which costs no generation at all.
-	compactionCooldownRounds = 3
+	compactionCooldownRounds = 6
 )
 
 // manageContextWindow summarizes older conversation away when the context has

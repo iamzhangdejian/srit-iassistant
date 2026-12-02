@@ -15,7 +15,9 @@ func TestCoolingDownSkipsConsecutiveThresholdCompactions(t *testing.T) {
 
 	assert.True(t, engine.coolingDown(3, compaction.ReasonThreshold))
 	assert.True(t, engine.coolingDown(4, compaction.ReasonThreshold))
-	assert.False(t, engine.coolingDown(5, compaction.ReasonThreshold), "cooldown ends after three rounds")
+	assert.True(t, engine.coolingDown(5, compaction.ReasonThreshold))
+	assert.False(t, engine.coolingDown(2+compactionCooldownRounds, compaction.ReasonThreshold),
+		"the cooldown ends once enough rounds have used the room the last compaction freed")
 }
 
 // An overflow is the provider refusing the request, so the repair must not be
