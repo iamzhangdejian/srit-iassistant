@@ -369,6 +369,15 @@ func (t *ReadDocumentTool) readPage(
 	data["page_size"] = limit
 	data["page"] = offset/limit + 1
 	output := t.buildOutput(knowledge, total, rows, "")
+	// The first page of a long document is the right place to say what the
+	// document contains: the model then picks a section instead of paging to it.
+	if offset == 0 && int64(total) > 20 {
+		if outline := t.readingOutline(ctx, knowledge); outline != "" {
+			output = "<outline note=\"section skeleton; jump with offset=N or id=chunk://N\">\n" +
+				outline + "</outline>\n\n" + output
+			data["outline_sections"] = strings.Count(outline, "\n")
+		}
+	}
 	if next := offset + len(chunks); int64(next) < total && len(chunks) > 0 {
 		data["next_offset"] = next
 		// Reading a long document page by page is the slowest shape this tool
@@ -783,4 +792,84 @@ func (t *ReadDocumentTool) alreadyReturned(ctx context.Context, knowledgeID stri
 	}
 	pages[key] = true
 	return false
+}
+
+// readingOutline renders the document's section skeleton so a long document can
+// be jumped into instead of chewed page by page. Observed cost of paging: 46
+// read_document rounds over a 181-chunk document, each round re-sending every
+// page already read (21.5k prompt, 7s per round at this gateway). The outline
+// costs one scan and turns that into a handful of targeted reads.
+func (t *ReadDocumentTool) readingOutline(ctx context.Context, knowledge *types.Knowledge) string {
+	const (
+		scanPageSize   = 200
+		maxOutlineRows = 40
+		outlineBudget  = 2400
+	)
+	type section struct {
+		label string
+		start int
+		end   int
+	}
+	var sections []section
+	total := 0
+	for page := 1; ; page++ {
+		chunks, count, err := t.listChunks(ctx, knowledge, page, scanPageSize)
+		if err != nil || len(chunks) == 0 {
+			break
+		}
+		total = int(count)
+		for i, c := range chunks {
+			heading := chunkHeading(c)
+			if heading == "" {
+				continue
+			}
+			index := (page-1)*scanPageSize + i
+			if n := len(sections); n > 0 && sections[n-1].label == heading {
+				sections[n-1].end = index
+				continue
+			}
+			sections = append(sections, section{label: heading, start: index, end: index})
+		}
+		if page*scanPageSize >= int(count) {
+			break
+		}
+	}
+	if len(sections) < 2 || total <= 20 {
+		return ""
+	}
+	var b strings.Builder
+	used := 0
+	for i, sec := range sections {
+		if i >= maxOutlineRows || used > outlineBudget {
+			fmt.Fprintf(&b, "... %d more section(s) not listed; use query to reach them\n", len(sections)-i)
+			break
+		}
+		line := fmt.Sprintf("- %s (chunks %d-%d, read with offset=%d)\n", sec.label, sec.start, sec.end, sec.start)
+		b.WriteString(line)
+		used += utf8.RuneCountInString(line)
+	}
+	return b.String()
+}
+
+// chunkHeading is the heading a chunk sits under: the markdown heading line it
+// starts with, else its indexing breadcrumb, else its first line trimmed.
+func chunkHeading(c *types.Chunk) string {
+	if c == nil {
+		return ""
+	}
+	for _, line := range strings.Split(strings.TrimSpace(c.Content), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			return truncateRunes(strings.TrimSpace(strings.TrimLeft(line, "#")), 80)
+		}
+		break
+	}
+	if header := strings.TrimSpace(c.ContextHeader); header != "" {
+		lines := strings.Split(header, "\n")
+		return truncateRunes(strings.TrimSpace(strings.TrimLeft(lines[len(lines)-1], "# ")), 80)
+	}
+	return ""
 }
