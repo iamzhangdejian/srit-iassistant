@@ -743,6 +743,10 @@ const saving = ref(false)
 const loading = ref(false)
 const allModels = ref<any[]>([])
 const hasFiles = ref(false)
+// The embedding model the knowledge base had when the editor opened. A switch
+// away from it is destructive (every chunk is dropped), so the submit path has
+// to detect it and ask before saving.
+const initialEmbeddingModelId = ref('')
 // AI-generated knowledge-base description (edit mode only). Kept outside
 // formData because it is never submitted: the backend owns it.
 const generatedProfile = ref<KnowledgeBaseProfile | null>(null)
@@ -1107,6 +1111,7 @@ const loadKBData = async (
 
     const kb = kbInfo.data
     hasFiles.value = (filesResult as any)?.total > 0
+    initialEmbeddingModelId.value = kb.embedding_model_id || ''
     generatedProfile.value = (kb as any).generated_profile || null
     kbCreatorId.value = (kb as any).creator_id || ''
     kbTenantId.value = Number((kb as any).tenant_id || 0)
@@ -1744,6 +1749,20 @@ const handleSubmit = async () => {
   doSubmit()
 }
 
+// confirmEmbeddingSwitch asks the user to accept the destructive half of an
+// embedding-model switch. Returns true only when they explicitly confirm.
+const confirmEmbeddingSwitch = (): Promise<boolean> => new Promise((resolve) => {
+  const dialog = DialogPlugin.confirm({
+    header: t('knowledgeEditor.models.embeddingSwitchConfirmTitle'),
+    body: t('knowledgeEditor.models.embeddingSwitchConfirmBody'),
+    confirmBtn: { content: t('knowledgeEditor.models.embeddingSwitchConfirmBtn'), theme: 'warning' },
+    cancelBtn: t('common.cancel'),
+    onConfirm: () => { dialog.destroy(); resolve(true) },
+    onCancel: () => { dialog.destroy(); resolve(false) },
+    onClose: () => { dialog.destroy(); resolve(false) },
+  })
+})
+
 const doSubmit = async () => {
   saving.value = true
   try {
@@ -1770,6 +1789,16 @@ const doSubmit = async () => {
       const kbId = activeKbId.value
       if (!kbId) {
         throw new Error(t('knowledgeEditor.messages.missingId'))
+      }
+
+      const embeddingChanged = editorMode.value === 'edit' &&
+        hasFiles.value &&
+        !!data.embedding_model_id &&
+        !!initialEmbeddingModelId.value &&
+        data.embedding_model_id !== initialEmbeddingModelId.value
+      if (embeddingChanged && !(await confirmEmbeddingSwitch())) {
+        saving.value = false
+        return
       }
 
       // 1. 更新基本信息（名称、描述）和 FAQ/Wiki 配置
@@ -1805,6 +1834,13 @@ const doSubmit = async () => {
       // 编辑器里对图片分类的修改被静默丢弃（新建时能存、之后再改无效）。
       if (data.image_processing_config) {
         updateConfig.image_processing_config = data.image_processing_config
+      }
+      // The switch rides in the PATCH that already carries the rest of the
+      // base settings: one request, one invalidation. The later
+      // updateKBConfig call then sees an unchanged model and is a no-op for it.
+      if (embeddingChanged) {
+        updateConfig.embedding_model_id = data.embedding_model_id
+        updateConfig.allow_embedding_model_change = true
       }
       await updateKnowledgeBase(kbId, {
         name: data.name,
@@ -1857,6 +1893,32 @@ const doSubmit = async () => {
 
       await updateKBConfig(kbId, config)
       MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+
+      // A switched embedding model leaves every document unparsed; offer the
+      // rebuild right away instead of making the user find it on the list page.
+      if (embeddingChanged) {
+        initialEmbeddingModelId.value = data.embedding_model_id
+        const rebuildDialog = DialogPlugin.confirm({
+          header: t('knowledgeEditor.models.embeddingSwitchRebuildTitle'),
+          body: t('knowledgeEditor.models.embeddingSwitchRebuildBody'),
+          confirmBtn: t('knowledgeEditor.models.embeddingSwitchRebuildBtn'),
+          cancelBtn: t('knowledgeEditor.models.embeddingSwitchRebuildLater'),
+          onConfirm: async () => {
+            rebuildDialog.destroy()
+            try {
+              const result: any = await rebuildKBIndex(kbId)
+              const count = result?.data?.document_count ?? 0
+              MessagePlugin.success(t('knowledgeEditor.models.embeddingSwitchRebuildStarted', { count }))
+            } catch (e: any) {
+              MessagePlugin.error(e?.message || t('knowledgeEditor.models.embeddingSwitchRebuildFailed'))
+            }
+          },
+          onCancel: () => {
+            rebuildDialog.destroy()
+            MessagePlugin.info(t('knowledgeEditor.models.embeddingSwitchRebuildSkipped'))
+          },
+        })
+      }
 
       // Check if indexing strategy changed and offer rebuild
       if (hasFiles.value && initialIndexingStrategy.value && formData.value) {

@@ -45,15 +45,14 @@
             model-type="Embedding"
             :selected-model-id="config.embeddingModelId"
             :all-models="allModels"
-            :disabled="ragEnabled && hasFiles"
             :clearable="ragEnabled === false && wikiEnabled"
             @update:selected-model-id="handleEmbeddingChange"
             @add-model="handleAddModel('embedding')"
             :placeholder="$t('knowledgeEditor.models.embeddingPlaceholder')"
           />
-          <p v-if="ragEnabled && hasFiles" class="locked-hint">
-            <t-icon name="lock-on" class="locked-hint-icon" />
-            <span>{{ $t('knowledgeEditor.models.embeddingLocked') }}</span>
+          <p v-if="ragEnabled && hasFiles" class="locked-hint locked-hint--warn">
+            <t-icon name="error-circle" class="locked-hint-icon" />
+            <span>{{ $t('knowledgeEditor.models.embeddingSwitchHint') }}</span>
           </p>
         </div>
       </div>
@@ -242,6 +241,16 @@ const handleAddModel = (subSection: string) => {
     margin-top: 2px;
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
+  }
+}
+
+/* Switching the embedding model is allowed but destructive, so the hint is a
+   warning rather than the neutral "why is this disabled" note it used to be. */
+.locked-hint--warn {
+  color: var(--td-warning-color);
+
+  .locked-hint-icon {
+    color: var(--td-warning-color);
   }
 }
 </style>

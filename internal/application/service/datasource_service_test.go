@@ -69,6 +69,12 @@ func (s *processSyncKBService) CreateKnowledgeBase(context.Context, *types.Knowl
 	return nil, nil
 }
 
+// Datasource sync never switches an embedding model, so the invalidation hook
+// is inert here; it exists only to satisfy the service interface.
+func (s *processSyncKBService) InvalidateIndexForEmbeddingChange(context.Context, *types.KnowledgeBase, string) error {
+	return nil
+}
+
 func (s *processSyncKBService) GetKnowledgeBaseByID(context.Context, string) (*types.KnowledgeBase, error) {
 	return s.kb, s.getErr
 }

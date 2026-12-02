@@ -99,6 +99,9 @@ func NewInitializationHandler(
 type KBModelConfigRequest struct {
 	LLMModelID       string `json:"llmModelId"       binding:"required"`
 	EmbeddingModelID string `json:"embeddingModelId"` // optional when RAG indexing is disabled
+	// AllowEmbeddingModelChange accepts that switching the embedding model
+	// discards the existing chunks/vectors and marks every document unparsed.
+	AllowEmbeddingModelChange bool `json:"allow_embedding_model_change"`
 	VLMConfig        *struct {
 		Enabled             *bool   `json:"enabled"`
 		ModelID             *string `json:"model_id"`
@@ -284,6 +287,7 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 
 	// 检查Embedding模型是否可以修改
+	var pendingEmbeddingInvalidation *string
 	if kb.EmbeddingModelID != "" && req.EmbeddingModelID != "" && kb.EmbeddingModelID != req.EmbeddingModelID {
 		// 检查是否已有文件
 		knowledgeList, err := h.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(ctx,
@@ -292,9 +296,14 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 				PageSize: 1,
 			}, types.KnowledgeListFilter{})
 		if err == nil && knowledgeList != nil && knowledgeList.Total > 0 {
-			logger.Error(ctx, "Cannot change embedding model when files exist")
-			c.Error(errors.NewBadRequestError("知识库中已有文件，无法修改Embedding模型"))
-			return
+			if !req.AllowEmbeddingModelChange {
+				logger.Error(ctx, "Cannot change embedding model when files exist")
+				c.Error(errors.NewBadRequestError(
+					fmt.Sprintf("knowledge base has %d document(s); switching the embedding model discards every chunk and requires a rebuild — resend with allow_embedding_model_change=true to accept that", knowledgeList.Total)))
+				return
+			}
+			previous := kb.EmbeddingModelID
+			pendingEmbeddingInvalidation = &previous
 		}
 	}
 
@@ -518,6 +527,21 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		logger.Error(ctx, "Failed to update knowledge base", err)
 		c.Error(errors.NewInternalServerError("更新知识库失败: " + err.Error()))
 		return
+	}
+
+	// Switching the embedding model invalidates the old index; do it after the
+	// row is saved so a failure can be reported rather than leaving the KB on a
+	// model whose vectors are gone.
+	if pendingEmbeddingInvalidation != nil {
+		if err := h.kbService.InvalidateIndexForEmbeddingChange(ctx, kb, *pendingEmbeddingInvalidation); err != nil {
+			logger.Error(ctx, "Failed to clear the old index after embedding model change", err)
+			kb.EmbeddingModelID = *pendingEmbeddingInvalidation
+			if revertErr := h.kbRepository.UpdateKnowledgeBase(ctx, kb); revertErr != nil {
+				logger.Error(ctx, "Failed to revert the embedding model", revertErr)
+			}
+			c.Error(errors.NewInternalServerError("清空旧索引失败，已恢复原嵌入模型: " + err.Error()))
+			return
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{

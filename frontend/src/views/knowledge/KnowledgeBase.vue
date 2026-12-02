@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange';
 import { ref, onMounted, onUnmounted, watch, reactive, computed, nextTick } from "vue";
-import { MessagePlugin } from "tdesign-vue-next";
+import { DialogPlugin, MessagePlugin } from "tdesign-vue-next";
 import DocContent from "@/components/doc-content.vue";
 import useKnowledgeBase from '@/hooks/useKnowledgeBase';
 import { useRoute, useRouter } from 'vue-router';
@@ -33,6 +33,7 @@ import {
   batchDownloadKnowledge,
   delKnowledgeDetails,
   batchReparseKnowledge,
+  rebuildKBIndex,
   getKnowledgeSpans,
   getKnowledgeDetails,
   listKnowledgeFolders,
@@ -379,6 +380,48 @@ const canDownloadKnowledge = computed(() => {
 
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
 let { cardList, total, moreIndex, details, getKnowled, onVisibleChange: _onVisibleChange, getCardDetails, getfDetails } = useKnowledgeBase(kbId.value)
+
+// Documents whose index was dropped (currently: the knowledge base switched its
+// embedding model). Nothing is queued for them, so the page has to surface the
+// backlog and offer the rebuild — otherwise the knowledge base quietly stops
+// answering and the only hint is worse search results.
+const unparsedCards = computed(() => (cardList.value || []).filter((c: any) => c.parse_status === 'unparsed'))
+const unparsedCount = computed(() => unparsedCards.value.length)
+const rebuildingIndex = ref(false)
+
+const handleRebuildUnparsed = () => {
+  const count = unparsedCount.value
+  if (!count || !kbId.value) return
+  const dialog = DialogPlugin.confirm({
+    header: t('knowledgeBase.unparsedRebuildConfirmTitle'),
+    body: t('knowledgeBase.unparsedRebuildConfirmBody', { count }),
+    confirmBtn: t('knowledgeBase.unparsedRebuildButton'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.destroy()
+      rebuildingIndex.value = true
+      try {
+        const res: any = await rebuildKBIndex(kbId.value)
+        const queued = res?.data?.document_count ?? count
+        MessagePlugin.success(t('knowledgeBase.unparsedRebuildStarted', { count: queued }))
+        // The submitted documents come back as pending, and the existing
+        // status poller takes over from there.
+        await loadKnowledgeFiles(kbId.value)
+        cardList.value.forEach((card: any) => {
+          if (card.parse_status === 'unparsed') {
+            card.parse_status = 'pending'
+          }
+        })
+      } catch (e: any) {
+        MessagePlugin.error(e?.message || t('knowledgeBase.unparsedRebuildFailed'))
+      } finally {
+        rebuildingIndex.value = false
+      }
+    },
+    onCancel: () => dialog.destroy(),
+    onClose: () => dialog.destroy(),
+  })
+}
 
 const showKbDetailContextualGuide = computed(() => {
   return Boolean(kbId.value)
@@ -2521,6 +2564,25 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
         </div>
       </div>
 
+      <!-- Index-invalidation banner: documents that lost their index and wait
+           for an explicit rebuild. Shown above the whole content area because a
+           knowledge base in this state answers searches with nothing. -->
+      <div v-if="unparsedCount > 0 && !isFAQ" class="unparsed-banner" role="status">
+        <t-icon name="error-circle" class="unparsed-banner__icon" />
+        <div class="unparsed-banner__body">
+          <p class="unparsed-banner__title">
+            {{ rebuildingIndex
+              ? $t('knowledgeBase.unparsedRebuilding', { count: unparsedCount })
+              : $t('knowledgeBase.unparsedBannerTitle', { count: unparsedCount }) }}
+          </p>
+          <p class="unparsed-banner__desc">{{ $t('knowledgeBase.unparsedBannerBody') }}</p>
+        </div>
+        <t-button v-if="canEdit" theme="warning" variant="base" size="small"
+          :loading="rebuildingIndex" @click="handleRebuildUnparsed">
+          {{ $t('knowledgeBase.unparsedRebuildButton') }}
+        </t-button>
+      </div>
+
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
         <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
@@ -3650,4 +3712,41 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-container-hover);
 }
 
+
+/* Index-invalidation banner (embedding-model switch). */
+.unparsed-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--td-warning-color-3, #ffe3a3);
+  border-radius: 8px;
+  background: var(--td-warning-color-1, #fff8e8);
+}
+
+.unparsed-banner__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--td-warning-color);
+}
+
+.unparsed-banner__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.unparsed-banner__title {
+  margin: 0;
+  font-size: var(--app-text-base);
+  font-weight: 500;
+  color: var(--td-text-color-primary);
+}
+
+.unparsed-banner__desc {
+  margin: 4px 0 0;
+  font-size: var(--app-text-sm);
+  line-height: 18px;
+  color: var(--td-text-color-secondary);
+}
 </style>

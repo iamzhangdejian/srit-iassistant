@@ -25,6 +25,12 @@ type KnowledgeBaseService interface {
 	//   - Possible errors such as insufficient permissions, duplicate names, etc.
 	CreateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) (*types.KnowledgeBase, error)
 
+	// InvalidateIndexForEmbeddingChange drops every chunk and vector of the
+	// knowledge base and marks its documents unparsed. Called when the
+	// embedding model switches: the old vectors can never answer queries made
+	// with the new model, so keeping them would only produce silent misses.
+	InvalidateIndexForEmbeddingChange(ctx context.Context, kb *types.KnowledgeBase, previousEmbeddingModelID string) error
+
 	// GetKnowledgeBaseByID retrieves knowledge base information by ID
 	// Parameters:
 	//   - ctx: Context information

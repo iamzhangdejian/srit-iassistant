@@ -182,8 +182,14 @@ type KnowledgeBaseConfig struct {
 	// nil means "no change" when updating (preserves existing strategy).
 	IndexingStrategy *IndexingStrategy `yaml:"indexing_strategy"       json:"indexing_strategy"`
 	// EmbeddingModelID changes the embedding model. nil means no change.
-	// A knowledge base that already has documents cannot switch models.
+	// Switching it on a knowledge base that already has documents is only
+	// allowed together with AllowEmbeddingModelChange, because every chunk
+	// embedded with the previous model becomes unusable and has to be rebuilt.
 	EmbeddingModelID *string `json:"embedding_model_id,omitempty"`
+	// AllowEmbeddingModelChange opts into the destructive switch above: the
+	// knowledge base's chunks and vectors are dropped and every document is
+	// marked unparsed, so the caller must offer a rebuild afterwards.
+	AllowEmbeddingModelChange bool `json:"allow_embedding_model_change,omitempty"`
 	// SummaryModelID changes the summary model. nil means no change.
 	SummaryModelID *string `json:"summary_model_id,omitempty"`
 	// StorageBackendID rebinds file storage. nil means no change.

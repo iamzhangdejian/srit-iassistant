@@ -595,6 +595,14 @@ func clearLegacyVLMFields(cfg *types.VLMConfig) {
 //
 // Any future cross-store rebind workflow must use raw SQL through a
 // dedicated repository method — the only sanctioned write path post-creation.
+// InvalidateIndexForEmbeddingChange exposes invalidateIndexAfterEmbeddingChange
+// to handlers that own their own save path (initialization config PUT).
+func (s *knowledgeBaseService) InvalidateIndexForEmbeddingChange(
+	ctx context.Context, kb *types.KnowledgeBase, previousEmbeddingModelID string,
+) error {
+	return s.invalidateIndexAfterEmbeddingChange(ctx, kb, previousEmbeddingModelID)
+}
+
 func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	id string,
 	name string,
@@ -620,6 +628,9 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 
 	changedFields := make([]string, 0, 3)
 	profileWasEnabled := kb.ProfileConfig.IsEnabled()
+	// Set when the request switches the embedding model on a knowledge base
+	// that already carries an index; see invalidateIndexAfterEmbeddingChange.
+	var pendingInvalidation *embeddingChangeInvalidation
 	if kb.Name != name {
 		changedFields = append(changedFields, "name")
 	}
@@ -684,8 +695,15 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		if config.EmbeddingModelID != nil {
 			next := strings.TrimSpace(*config.EmbeddingModelID)
 			if next != kb.EmbeddingModelID {
-				if err := s.rejectEmbeddingModelChange(ctx, kb, next); err != nil {
+				if err := s.validateEmbeddingModelChange(ctx, kb, next, config.AllowEmbeddingModelChange); err != nil {
 					return nil, err
+				}
+				// The switch itself is persisted first; dropping the old index
+				// happens after the row is saved, so a failure there can be
+				// rolled back instead of leaving the KB pointing at a model
+				// whose vectors were already deleted.
+				if kb.EmbeddingModelID != "" {
+					pendingInvalidation = &embeddingChangeInvalidation{oldModelID: kb.EmbeddingModelID}
 				}
 				changedFields = append(changedFields, "embedding_model_id")
 				kb.EmbeddingModelID = next
@@ -756,6 +774,31 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
 			"name": kb.Name, "changed_fields": changedFields,
 		})
+	if pendingInvalidation != nil {
+		if err := s.invalidateIndexAfterEmbeddingChange(ctx, kb, pendingInvalidation.oldModelID); err != nil {
+			// The KB row already names the new model while some of its index
+			// could not be dropped. Put the old id back so the base keeps
+			// answering with vectors it still owns, and surface the failure
+			// instead of pretending the switch worked.
+			logger.ErrorWithFields(ctx, err, map[string]interface{}{
+				"knowledge_base_id": kb.ID,
+				"old_embedding_model_id": pendingInvalidation.oldModelID,
+			})
+			kb.EmbeddingModelID = pendingInvalidation.oldModelID
+			if revertErr := s.repo.UpdateKnowledgeBase(ctx, kb); revertErr != nil {
+				logger.ErrorWithFields(ctx, revertErr, map[string]interface{}{
+					"knowledge_base_id": kb.ID,
+				})
+			}
+			return nil, fmt.Errorf("clear the old index before switching the embedding model: %w", err)
+		}
+		recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBUpdated,
+			"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
+				"embedding_model_id":      kb.EmbeddingModelID,
+				"previous_embedding_model": pendingInvalidation.oldModelID,
+				"index_invalidated":        true,
+			})
+	}
 	// Turning automatic description generation on should produce a
 	// description now, not after the next upload.
 	if !profileWasEnabled && kb.ProfileConfig.IsEnabled() {
@@ -799,8 +842,19 @@ func (s *knowledgeBaseService) updateStorageBackend(
 	return true, nil
 }
 
-func (s *knowledgeBaseService) rejectEmbeddingModelChange(
-	ctx context.Context, kb *types.KnowledgeBase, next string,
+// embeddingChangeInvalidation carries what the post-save step needs to drop the
+// index that the previous embedding model produced.
+type embeddingChangeInvalidation struct {
+	oldModelID string
+}
+
+// validateEmbeddingModelChange gates the switch. A knowledge base with
+// documents may only change its embedding model when the caller explicitly
+// accepts the rebuild (allowInvalidate). Chunks embedded with the old model are
+// useless to the new one — dimensions may differ — so the alternative to
+// refusing is dropping them, never mixing.
+func (s *knowledgeBaseService) validateEmbeddingModelChange(
+	ctx context.Context, kb *types.KnowledgeBase, next string, allowInvalidate bool,
 ) error {
 	if next == "" {
 		return apperrors.NewBadRequestError("embedding_model_id cannot be empty")
@@ -816,9 +870,109 @@ func (s *knowledgeBaseService) rejectEmbeddingModelChange(
 	if err != nil {
 		return err
 	}
-	if total > 0 {
-		return apperrors.NewBadRequestError("知识库中已有文件，无法修改Embedding模型")
+	if total == 0 {
+		return nil
 	}
+	if !allowInvalidate {
+		return apperrors.NewBadRequestError(fmt.Sprintf(
+			"knowledge base has %d document(s); switching the embedding model discards every chunk and "+
+				"requires a rebuild — resend with allow_embedding_model_change=true to accept that",
+			total))
+	}
+	return nil
+}
+
+// invalidateIndexAfterEmbeddingChange drops everything the previous embedding
+// model indexed and parks the documents in ParseStatusUnparsed. Rebuild is left
+// to the caller on purpose: re-embedding a whole base can be hours of API
+// calls, so it must be an explicit user action (POST
+// /knowledge-bases/{id}/rebuild-index), not a side effect of a settings save.
+func (s *knowledgeBaseService) invalidateIndexAfterEmbeddingChange(
+	ctx context.Context, kb *types.KnowledgeBase, oldModelID string,
+) error {
+	knowledges, err := s.kgRepo.ListKnowledgeByKnowledgeBaseID(ctx, kb.TenantID, kb.ID)
+	if err != nil {
+		return fmt.Errorf("list documents to invalidate: %w", err)
+	}
+	ids := make([]string, 0, len(knowledges))
+	for _, k := range knowledges {
+		if k == nil || strings.TrimSpace(k.ID) == "" {
+			continue
+		}
+		ids = append(ids, k.ID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	// The old model decides the vector dimension; a lookup failure is not fatal
+	// (the store tolerates a dimension of 0 by scanning the indexed ones), but
+	// say so in the log — a wrong dimension leaves stale rows behind.
+	dims := 0
+	if oldModelID != "" && s.modelService != nil {
+		if model, modelErr := s.modelService.GetEmbeddingModel(ctx, oldModelID); modelErr != nil {
+			logger.Warnf(ctx, "embedding model %s lookup failed during index invalidation: %v", oldModelID, modelErr)
+		} else if model != nil {
+			dims = model.GetDimensions()
+		}
+	}
+
+	var errs []error
+	if s.retrieveEngine != nil {
+		tenantID := kb.TenantID
+		if tenant, ok := ctx.Value(types.TenantInfoContextKey).(*types.Tenant); ok && tenant != nil {
+			tenantID = tenant.ID
+		}
+		engine, engineErr := retriever.CreateRetrieveEngineForKB(
+			ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+		if engineErr != nil {
+			errs = append(errs, fmt.Errorf("init retrieve engine: %w", engineErr))
+		} else {
+			// Delete per knowledge type: the retriever keys vectors by type, so
+			// a mixed base (documents + FAQ + wiki pages) needs one call each.
+			byType := make(map[string][]string)
+			for _, k := range knowledges {
+				if k == nil || strings.TrimSpace(k.ID) == "" {
+					continue
+				}
+				kind := k.Type
+				if kind == "" {
+					kind = kb.Type
+				}
+				byType[kind] = append(byType[kind], k.ID)
+			}
+			for kind, groupIDs := range byType {
+				if delErr := engine.DeleteByKnowledgeIDList(ctx, groupIDs, dims, kind); delErr != nil {
+					errs = append(errs, fmt.Errorf("delete vectors (%s): %w", kind, delErr))
+				}
+			}
+		}
+	}
+	if s.chunkRepo != nil {
+		if delErr := s.chunkRepo.DeleteByKnowledgeList(ctx, kb.TenantID, ids); delErr != nil {
+			errs = append(errs, fmt.Errorf("delete chunks: %w", delErr))
+		}
+	}
+
+	for _, k := range knowledges {
+		if k == nil || strings.TrimSpace(k.ID) == "" {
+			continue
+		}
+		values := map[string]interface{}{
+			"parse_status":        types.ParseStatusUnparsed,
+			"embedding_model_id":  kb.EmbeddingModelID,
+			"processed_at":        nil,
+			"error_message": "",
+		}
+		if updErr := s.kgRepo.UpdateKnowledgeColumns(ctx, k.ID, values); updErr != nil {
+			errs = append(errs, fmt.Errorf("mark %s unparsed: %w", k.ID, updErr))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	logger.Infof(ctx, "Index invalidated for embedding model switch: kb=%s documents=%d old_model=%s",
+		kb.ID, len(ids), oldModelID)
 	return nil
 }
 

@@ -63,6 +63,13 @@ const (
 	ParseStatusCompleted = "completed"
 	// ParseStatusFailed indicates the knowledge processing failed
 	ParseStatusFailed = "failed"
+	// ParseStatusUnparsed means the document still exists but its index was
+	// deliberately dropped — currently only when the knowledge base switches
+	// its embedding model, because chunks embedded with the old model cannot
+	// answer queries made with the new one. Nothing is queued in this state:
+	// the user has to trigger a rebuild, which is why housekeeping (which only
+	// sweeps pending/processing/finalizing) leaves these rows alone.
+	ParseStatusUnparsed = "unparsed"
 	// ParseStatusDeleting indicates the knowledge is being deleted (used to prevent async task conflicts)
 	ParseStatusDeleting = "deleting"
 	// ParseStatusCancelled indicates parsing was cancelled by the user.
