@@ -24,7 +24,7 @@ const (
 	// failure mode was three 20k-pages of the same document in one turn: the
 	// context then has to be compacted every round. Paging on a smaller page
 	// costs one extra tool call and saves minutes of summarization.
-	readDocumentPageBudget   = 6000
+	readDocumentPageBudget   = 12000
 	readDocumentScanPageSize = 100
 	// readDocumentChunkOverhead approximates the per-chunk tags and handles
 	// the model rendering adds around each chunk's content.
@@ -368,12 +368,23 @@ func (t *ReadDocumentTool) readPage(
 	data["offset"] = offset
 	data["page_size"] = limit
 	data["page"] = offset/limit + 1
+	output := t.buildOutput(knowledge, total, rows, "")
 	if next := offset + len(chunks); int64(next) < total && len(chunks) > 0 {
 		data["next_offset"] = next
+		// Reading a long document page by page is the slowest shape this tool
+		// has: every page stays in the prompt and each following round pays its
+		// prefill again (observed 47 rounds x 21.5k prompt on a 181-chunk
+		// document). Say what it costs, every page, right where the model
+		// decides whether to page on.
+		output += fmt.Sprintf("\n\n<reading_note>read %d of %d chunks (%d-%d). Reading the whole "+
+			"document this way costs a round per page, and every round re-sends everything read so "+
+			"far. If the question is about a topic rather than the whole document, pass query to jump "+
+			"straight to it; if the pages above already answer the question, answer now.</reading_note>",
+			next, total, offset, next)
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  output,
 		Data:    data,
 	}, nil
 }
