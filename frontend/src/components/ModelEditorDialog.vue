@@ -236,6 +236,18 @@
               spellcheck="false"
               @change="handleCatalogModelChange"
             />
+            <!--
+              v3.23：OpenAI 兼容接口可以自己报出模型列表，不必让操作员去翻文档
+              抄名字。按钮只对「远程 + 非 WeKnora Cloud」显示：本地 Ollama 走
+              自己的下载列表，Cloud 的模型名由后端目录决定。
+            -->
+            <div v-if="formData.source === 'remote' && formData.provider !== 'weknoracloud'" class="fetch-models-row">
+              <t-button size="small" variant="outline" :loading="fetchingModels" @click="fetchModelList">
+                <template #icon><t-icon name="cloud-download" /></template>
+                {{ fetchingModels ? $t('model.editor.fetchModelsLoading') : $t('model.editor.fetchModels') }}
+              </t-button>
+              <span class="form-desc form-desc--inline">{{ $t('model.editor.fetchModelsHint') }}</span>
+            </div>
           </div>
 
           <div class="form-item">
@@ -544,6 +556,59 @@
       </section>
 
     </t-form>
+
+    <!--
+      v3.23 模型名称选择器。只负责把选中的 id 写回模型名输入框，然后照常触发
+      handleCatalogModelChange()，让内置目录(如果有)补齐上下文窗口等参数。
+    -->
+    <t-dialog
+      v-model:visible="modelPickerVisible"
+      :header="$t('model.editor.modelPicker.title')"
+      :width="520"
+      :confirm-btn="{ content: $t('model.editor.modelPicker.confirm'), disabled: !selectedDiscoveredModel }"
+      :cancel-btn="$t('model.editor.modelPicker.cancel')"
+      :z-index="2400"
+      attach="body"
+      @confirm="applyDiscoveredModel"
+    >
+      <div class="model-picker">
+        <p class="model-picker-meta">
+          {{ $t('model.editor.modelPicker.source', { endpoint: discoveredEndpoint }) }}
+        </p>
+        <t-input
+          v-model="modelFilter"
+          class="model-picker-filter"
+          :placeholder="$t('model.editor.modelPicker.filterPlaceholder')"
+          clearable
+        >
+          <template #prefix-icon><t-icon name="search" /></template>
+        </t-input>
+        <div class="model-picker-list">
+          <div
+            v-for="item in filteredDiscoveredModels"
+            :key="item.id"
+            class="model-picker-row"
+            :class="{ 'model-picker-row--active': selectedDiscoveredModel === item.id }"
+            @click="selectedDiscoveredModel = item.id"
+            @dblclick="selectedDiscoveredModel = item.id; applyDiscoveredModel()"
+          >
+            <t-icon
+              :name="selectedDiscoveredModel === item.id ? 'check-circle-filled' : 'circle'"
+              class="model-picker-check"
+              :class="{ 'model-picker-check--on': selectedDiscoveredModel === item.id }"
+            />
+            <span class="model-picker-id">{{ item.id }}</span>
+            <span v-if="item.owned_by" class="model-picker-owner">{{ item.owned_by }}</span>
+          </div>
+          <p v-if="!filteredDiscoveredModels.length" class="model-picker-empty">
+            {{ $t('model.editor.modelPicker.noMatch') }}
+          </p>
+        </div>
+        <p class="model-picker-total">
+          {{ $t('model.editor.modelPicker.total', { count: discoveredModels.length }) }}
+        </p>
+      </div>
+    </t-dialog>
   </SettingDrawer>
 </template>
 
@@ -561,9 +626,12 @@ import {
   getWeKnoraCloudStatus,
   putModelCredentials,
   deleteModelCredentialField,
+  discoverModels,
+  type DiscoveredModel,
   type ModelCredentialField,
   type ModelSpecOverride,
 } from '@/api/model'
+import { appendSsrfWhitelistEntry } from '@/api/system'
 import { useI18n } from 'vue-i18n'
 import { useUIStore } from '@/stores/ui'
 import { useModelProvidersStore } from '@/stores/modelProviders'
@@ -1004,6 +1072,136 @@ const handleCatalogModelChange = (value: unknown) => {
   // 改名成目录外的模型：先归还上一个模型带出来的值，再让下面的检测按钮
   // 去问上游真实维度，而不是沿用别人的数字。
   releaseCatalogFilled()
+}
+
+// ---------------------------------------------------------------------------
+// 模型列表探测（v3.23）：按 Base URL + API Key 让上游自己报出模型名。
+// 探测请求走后端（同一条 SSRF 安全通道），因此这里的 API Key 永远不会被
+// 浏览器直接发往第三方端点；编辑态则完全不传 Key，由后端从已存凭据里取。
+// ---------------------------------------------------------------------------
+const fetchingModels = ref(false)
+const modelPickerVisible = ref(false)
+const discoveredModels = ref<DiscoveredModel[]>([])
+const discoveredEndpoint = ref('')
+const modelFilter = ref('')
+const selectedDiscoveredModel = ref('')
+
+/** 过滤后的候选列表；底部总数仍显示完整条数，避免「筛完以为只有三条」。 */
+const filteredDiscoveredModels = computed<DiscoveredModel[]>(() => {
+  const keyword = modelFilter.value.trim().toLowerCase()
+  if (!keyword) return discoveredModels.value
+  return discoveredModels.value.filter((item) => item.id.toLowerCase().includes(keyword))
+})
+
+// hostOfBaseUrl 取出 Base URL 的主机部分，用于把「被 SSRF 拦截」变成一次可点的放行。
+function hostOfBaseUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  try {
+    const normalized = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`
+    return new URL(normalized).hostname || ''
+  } catch {
+    return ''
+  }
+}
+
+// offerWhitelist 只在被 SSRF 策略拦下时出现：内网网关、本机服务默认不通，
+// 用户此刻最需要的是「把这一台放行」，而不是去翻启动脚本改环境变量。
+async function offerWhitelist(host: string, detail: string) {
+  if (!host) {
+    MessagePlugin.error(detail)
+    return
+  }
+  const confirmed = await new Promise<boolean>((resolve) => {
+    const dialog = DialogPlugin.confirm({
+      header: t('model.editor.whitelistPrompt.title', { host }),
+      body: t('model.editor.whitelistPrompt.body', { host }),
+      confirmBtn: t('model.editor.whitelistPrompt.add'),
+      cancelBtn: t('model.editor.modelPicker.cancel'),
+      onConfirm: () => {
+        dialog.destroy()
+        resolve(true)
+      },
+      onCancel: () => {
+        dialog.destroy()
+        resolve(false)
+      },
+      onClose: () => {
+        dialog.destroy()
+        resolve(false)
+      },
+    })
+  })
+  if (!confirmed) {
+    MessagePlugin.warning(detail)
+    return
+  }
+  try {
+    await appendSsrfWhitelistEntry(host)
+    MessagePlugin.success(t('model.editor.whitelistPrompt.added', { host }))
+    await fetchModelList(true)
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('model.editor.whitelistPrompt.addFailed'))
+  }
+}
+
+const fetchModelList = async (retriedAfterWhitelist = false) => {
+  if (fetchingModels.value) return
+  const baseUrl = (formData.value.baseUrl || '').trim()
+  const apiKey = (formData.value.apiKey || '').trim()
+  const storedModelId = isEdit.value ? props.modelData?.id : undefined
+  if (!baseUrl && !storedModelId) {
+    MessagePlugin.warning(t('model.editor.fetchModelsNeedUrl'))
+    return
+  }
+  // 编辑态没有明文 Key（在 /credentials 子资源后面），交给后端读已存凭据。
+  if (!apiKey && !storedModelId) {
+    MessagePlugin.warning(t('model.editor.fetchModelsNeedKey'))
+    return
+  }
+  fetchingModels.value = true
+  try {
+    const result = await discoverModels({
+      base_url: baseUrl,
+      api_key: apiKey,
+      model_id: storedModelId,
+    })
+    discoveredModels.value = result.models || []
+    discoveredEndpoint.value = result.endpoint || ''
+    if (!discoveredModels.value.length) {
+      MessagePlugin.warning(t('model.editor.fetchModelsEmpty'))
+      return
+    }
+    modelFilter.value = ''
+    // 预选当前已填的名字，省掉「打开列表还要自己找回来」。
+    selectedDiscoveredModel.value = discoveredModels.value.some((item) => item.id === formData.value.modelName)
+      ? formData.value.modelName
+      : discoveredModels.value[0].id
+    modelPickerVisible.value = true
+  } catch (error: any) {
+    const message = error?.message || t('error.model.discoverFailed')
+    // 被 SSRF 策略拦下时直接给出「放行这台并重试」；已重试过就不再弹，
+    // 免得同一个对话框反复出现。
+    if (!retriedAfterWhitelist && /SSRF/i.test(String(message))) {
+      fetchingModels.value = false
+      await offerWhitelist(hostOfBaseUrl(baseUrl), message)
+      return
+    }
+    MessagePlugin.error(message)
+  } finally {
+    fetchingModels.value = false
+  }
+}
+
+const applyDiscoveredModel = () => {
+  const picked = selectedDiscoveredModel.value
+  if (!picked) return
+  formData.value.modelName = picked
+  // 复用目录钩子：名字正好是内置目录里的模型时，照样补齐上下文窗口等参数，
+  // 效果与手工输入完全一致。
+  handleCatalogModelChange(picked)
+  if (!formData.value.displayName.trim()) formData.value.displayName = picked
+  modelPickerVisible.value = false
 }
 
 // 接入诊断（只读）：厂商 / 模型名 / Base URL / 协议覆盖变化后 400ms 防抖调用目录解析
@@ -2839,6 +3037,90 @@ const handleCancel = () => {
     color: var(--td-error-color);
     font-size: var(--app-text-md);
   }
+}
+
+/* v3.23 模型列表探测 */
+.fetch-models-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-picker-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  word-break: break-all;
+}
+
+.model-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.model-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &--active {
+    background: var(--td-bg-color-container-select);
+  }
+}
+
+.model-picker-check {
+  color: var(--td-text-color-placeholder);
+  flex: none;
+
+  &--on {
+    color: var(--td-brand-color);
+  }
+}
+
+.model-picker-id {
+  flex: 1;
+  min-width: 0;
+  font-family: monospace;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-picker-owner {
+  flex: none;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+}
+
+.model-picker-empty,
+.model-picker-total {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  text-align: center;
+}
+
+.model-picker-empty {
+  padding: 16px 0;
 }
 </style>
 

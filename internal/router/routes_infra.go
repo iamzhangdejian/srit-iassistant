@@ -26,6 +26,8 @@ func RegisterModelRoutes(
 		// 解析模型的有效接入配置（协议 / 思考等级 / 上下文）— Viewer+
 		models.GET("/catalog/resolve", g.Viewer(), handler.ResolveModelCatalog)
 		models.POST("/catalog/resolve", g.Viewer(), handler.ResolveModelCatalog)
+		// 探测 OpenAI 兼容接口的模型列表 — Admin+（会带上表单里的 API Key 向外发一次请求）
+		models.POST("/discover", g.Admin(), handler.DiscoverModels)
 		// 创建模型 — Admin+
 		models.POST("", g.Admin(), handler.CreateModel)
 		// 获取模型列表 — Viewer+

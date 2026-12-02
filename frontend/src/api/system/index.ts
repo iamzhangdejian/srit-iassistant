@@ -513,6 +513,34 @@ export async function updateSystemSetting(
   return response as unknown as SystemSettingItem
 }
 
+/** Registry key of the outbound SSRF allow-list (see system_setting.go). */
+export const SSRF_WHITELIST_KEY = 'ssrf.whitelist'
+
+/**
+ * Read the persisted SSRF allow-list entries. Returns an empty array when the
+ * row was never written (the backend then falls back to SSRF_WHITELIST).
+ */
+export async function getSsrfWhitelistEntries(): Promise<string[]> {
+  const items = await listSystemSettings()
+  const row = items.find((item) => item.key === SSRF_WHITELIST_KEY)
+  const value = row?.value
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
+}
+
+/**
+ * Append one host / CIDR / wildcard-domain entry to the SSRF allow-list and
+ * persist it. Idempotent: an entry that is already present is left as is.
+ * Returns the resulting list so callers can report what changed.
+ */
+export async function appendSsrfWhitelistEntry(entry: string): Promise<string[]> {
+  const host = entry.trim().toLowerCase()
+  const current = await getSsrfWhitelistEntries()
+  if (!host || current.some((item) => item.trim().toLowerCase() === host)) return current
+  const next = [...current, host]
+  await updateSystemSetting(SSRF_WHITELIST_KEY, next)
+  return next
+}
+
 /**
  * Reset a system setting back to its ENV / built-in default by deleting
  * the DB override row. Idempotent — resetting a key that was never

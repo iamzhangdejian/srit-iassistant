@@ -17,6 +17,8 @@ export const SETTINGS_SECTION_MIN_ROLE: Record<string, SettingsRoleKey> = {
   vectorstore: 'admin',
   parser: 'admin',
   storage: 'admin',
+  // 白名单直接降低 SSRF 防护强度，与管理配置同级。
+  network: 'admin',
   sandbox: 'admin',
   // Install writes a root shell into the sandbox image every session of
   // that config boots. Same Admin+ bar as the sandbox editor itself.

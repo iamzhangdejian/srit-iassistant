@@ -274,6 +274,46 @@ export async function debugModel(
 }
 
 // ----------------------------------------------------------------------------
+// Model discovery (v3.23): ask an OpenAI-compatible endpoint for its own model
+// list so the operator picks a name instead of typing one. The call goes
+// through the backend on purpose — the API key is typed into this dialog
+// anyway, and the backend shares the SSRF-safe client used for inference.
+// ----------------------------------------------------------------------------
+
+export interface DiscoveredModel {
+  id: string
+  owned_by?: string
+}
+
+export interface DiscoverModelsResult {
+  models: DiscoveredModel[]
+  // The URL that actually answered; may be the /v1 fallback the backend tried.
+  endpoint: string
+}
+
+/**
+ * Probe the upstream /models route.
+ *
+ * Pass base_url + api_key while creating a model. When editing, omit both and
+ * pass model_id instead: the plaintext key never reaches this dialog, so the
+ * backend resolves the stored credential from the row.
+ */
+export async function discoverModels(body: {
+  base_url?: string
+  api_key?: string
+  model_id?: string
+}): Promise<DiscoverModelsResult> {
+  // The backend gives up after 20s; leave a little room so its error message
+  // (which names the endpoint and the HTTP status) reaches the operator
+  // instead of a generic client-side timeout.
+  const response: any = await post('/api/v1/models/discover', body, { timeout: 30000 })
+  if (response?.success && response?.data) {
+    return response.data as DiscoverModelsResult
+  }
+  throw new Error(response?.message || t('error.model.discoverFailed'))
+}
+
+// ----------------------------------------------------------------------------
 // Model credential subresource. See mcp-service.ts for the matching MCP API
 // shape and the design notes in internal/handler/dto/mcp.go.
 // ----------------------------------------------------------------------------

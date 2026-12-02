@@ -156,6 +156,11 @@
           <StorageBackendSettings />
         </div>
 
+        <!-- 网络访问白名单（OEM v3.27）：SSRF 放行名单，保存即生效 -->
+        <div v-if="currentSection === 'network'" class="section">
+          <NetworkAccessSettings />
+        </div>
+
         <!-- 沙箱 -->
         <div v-if="currentSection === 'sandbox'" class="section">
           <SandboxSettings />
@@ -243,6 +248,7 @@ import ParserEngineSettings from './ParserEngineSettings.vue'
 import StorageBackendSettings from './StorageBackendSettings.vue'
 import SandboxSettings from './SandboxSettings.vue'
 import AboutSettings from './AboutSettings.vue'
+import NetworkAccessSettings from './NetworkAccessSettings.vue'
 import TenantInfo from './TenantInfo.vue'
 import TenantMembers from './TenantMembers.vue'
 import {
@@ -384,6 +390,8 @@ const OEM_SETTINGS_SECTIONS = new Set([
   'vectorstore',
   'parser',
   'storage',
+  // 网络访问白名单：内网模型网关/本机服务能否被探测与调用，取决于这里。
+  'network',
   // 关于：授权状态、本机标识、软件版本与续期入口合并成一页。
   'about',
 ])
@@ -409,6 +417,9 @@ const navItems = computed(() => {
     { key: 'vectorstore', icon: 'data-base', label: t('settings.vectorStoreEngine') },
     { key: 'parser', icon: 'file-search', label: t('settings.parserEngine') },
     { key: 'storage', icon: 'cloud', label: t('settings.storageEngine') },
+    // 网络访问白名单（v3.27）：内网/本机模型网关被 SSRF 拦下时的放行入口。
+    { key: 'network', icon: 'secured', label: t('settings.networkAccess.title') },
+
     { key: 'sandbox', icon: 'code', label: t('settings.sandbox.title') },
     // 关于：授权信息与版本信息合并（v2.9），桌面发行版专有。
     { key: 'about', icon: 'info-circle', label: '关于' },
@@ -451,7 +462,9 @@ const navGroups = computed<NavGroup[]>(() => {
       // websearch 放在这里：联网搜索属于「数据源」的一种，与检索相关。
       // 之前整块被 OEM 裁掉，现在对话输入框有「联网搜索」开关，
       // 用户需要能在这里配置搜索引擎实例。
-      items: pickItems(['websearch', 'vectorstore', 'parser', 'storage']),
+      // 网络访问白名单紧邻存储：都属于「这台机器能访问什么」的基础设施项。
+      // 模型接口常落在内网（192.168/10.x）或本机，未放行会被 SSRF 防护拦下。
+      items: pickItems(['websearch', 'vectorstore', 'parser', 'storage', 'network']),
     },
     {
       key: 'platform',
