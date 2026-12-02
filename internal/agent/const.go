@@ -248,6 +248,26 @@ func completionTokenBudgetFor(cfg *types.AgentConfig) int {
 	return budget
 }
 
+// roundOutputTokenCeiling caps one ReAct round's completion budget. A round
+// either emits a tool call (a few hundred tokens) or a short thought, while the
+// final answer is what needs the large budget. Sizing every round at the
+// answer's budget reserves half the window for output the round will not use,
+// which pushes the compaction threshold down to a third of the window and makes
+// a 32k model summarize on every tool result.
+const roundOutputTokenCeiling = 4096
+
+// roundCompletionTokenBudgetFor is the per-round output budget: the configured
+// budget, capped by the model, the window share, and the round ceiling.
+func roundCompletionTokenBudgetFor(cfg *types.AgentConfig) int {
+	return min(completionTokenBudgetFor(cfg), roundOutputTokenCeiling)
+}
+
+// getRoundCompletionTokenBudget is roundCompletionTokenBudgetFor on the run's
+// configuration. ReAct rounds use it; the final answer keeps the full budget.
+func (e *AgentEngine) getRoundCompletionTokenBudget() int {
+	return roundCompletionTokenBudgetFor(e.config)
+}
+
 // maxCompletionWindowShare is how many parts of the context window the answer
 // may claim at most: 2 means "no more than half", leaving the rest to the
 // prompt, the tool schemas and the provider's own scaffolding.
@@ -311,7 +331,10 @@ func (e *AgentEngine) contextReserveTokens() int {
 }
 
 func reserveTokensFor(cfg *types.AgentConfig) int {
-	return max(completionTokenBudgetFor(cfg)+contextSafetyTokens, compaction.DefaultReserveTokens)
+	// The reserve exists to keep room for the widest request the run will make
+	// with its history attached: a tool-calling round, not the final answer.
+	// Reserving the answer budget made the threshold a third of the window.
+	return max(roundCompletionTokenBudgetFor(cfg)+contextSafetyTokens, compaction.DefaultReserveTokens)
 }
 
 // HistoryTokenBudget is how much stored history one run of cfg may load: the
@@ -338,7 +361,12 @@ func HistoryTokenBudget(cfg *types.AgentConfig) int {
 // hold is a request the provider rejects outright, which reads to the agent as
 // an unexplained failure.
 func (e *AgentEngine) clampCompletionBudgetToContext(currentTokens int) int {
-	budget := e.getCompletionTokenBudget()
+	return e.clampBudgetToContext(e.getCompletionTokenBudget(), currentTokens)
+}
+
+// clampBudgetToContext applies the learned-prompt floor and the remaining
+// window to one round's budget.
+func (e *AgentEngine) clampBudgetToContext(budget, currentTokens int) int {
 	if e.config == nil || e.config.MaxContextTokens <= 0 {
 		return budget
 	}
@@ -354,6 +382,12 @@ func (e *AgentEngine) clampCompletionBudgetToContext(currentTokens int) int {
 	promptTokens := max(currentTokens, e.learnedPromptTokens)
 	available := e.config.MaxContextTokens - promptTokens - contextSafetyTokens
 	return max(min(budget, available), 1)
+}
+
+// clampRoundBudgetToContext is clampCompletionBudgetToContext for a ReAct
+// round, which asks for far less output than the final answer.
+func (e *AgentEngine) clampRoundBudgetToContext(currentTokens int) int {
+	return e.clampBudgetToContext(e.getRoundCompletionTokenBudget(), currentTokens)
 }
 
 // recordOverflowSizing stores what an overflow rejection said about the request:

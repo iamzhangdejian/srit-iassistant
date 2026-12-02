@@ -49,9 +49,20 @@ func (e *AgentEngine) manageContextWindow(
 	}
 
 	logger.Infof(ctx, "[Agent][Round-%d] Context at %d tokens, over the %d threshold "+
-		"(window=%d, reserved=%d, keep_recent=%d); compacting",
+		"(window=%d, reserved=%d, keep_recent=%d); trimming first",
 		round, currentTokens, settings.Threshold(), settings.MaxContextTokens,
 		settings.ReserveTokens, settings.KeepRecentTokens)
+
+	// Trimming an oversized tool result costs nothing and is often enough on
+	// its own; a summarization is a full generation and only pays off when the
+	// weight is in history that trimming cannot reach.
+	if trimmed, ok := e.trimToolResults(ctx, messages, round, settings); ok {
+		messages = trimmed
+		currentTokens = e.tokenEstimator.EstimateMessages(messages)
+		if !settings.ShouldCompact(currentTokens) {
+			return messages, true
+		}
+	}
 
 	changed := false
 	if compacted, ok := e.runCompaction(ctx, messages, round, compaction.ReasonThreshold); ok {

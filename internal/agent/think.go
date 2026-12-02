@@ -304,7 +304,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 			chat.Message{Role: "system", Content: runtimeNotice},
 		)
 	}
-	budget := e.clampCompletionBudgetToContext(e.tokenEstimator.EstimateMessages(budgetMessages))
+	budget := e.clampRoundBudgetToContext(e.tokenEstimator.EstimateMessages(budgetMessages))
 	logger.Debugf(ctx, "[Agent][Thinking] Iteration-%d: temp=%.2f, tools=%d, thinking=%v, max_tokens=%d",
 		iteration+1, e.config.Temperature, len(tools), e.config.Thinking, budget)
 

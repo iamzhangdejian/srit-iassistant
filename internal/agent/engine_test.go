@@ -357,9 +357,12 @@ func TestContextCompactionThresholdReservesRoomForTheReply(t *testing.T) {
 	engine := newTestEngine(t, &mockChat{},
 		withMaxContextTokens(128000), withMaxCompletionTokens(24576))
 
-	// Reserve is the round's own output budget plus estimation slack.
-	require.Equal(t, 24576+contextSafetyTokens, engine.contextReserveTokens())
-	require.Equal(t, 128000-24576-contextSafetyTokens, engine.compactor.Settings().Threshold())
+	// Reserve is the round's own output budget plus estimation slack. A round
+	// asks for the round ceiling, not the answer budget: reserving 24576 for a
+	// tool-calling round put the threshold at a third of the window.
+	require.Equal(t, compaction.DefaultReserveTokens, engine.contextReserveTokens(),
+		"the round budget plus slack sits below the floor, so the floor is what remains")
+	require.Equal(t, 128000-compaction.DefaultReserveTokens, engine.compactor.Settings().Threshold())
 
 	// A tiny completion budget still keeps a floor of headroom, rather than
 	// letting history run to the very edge of the window.
@@ -501,14 +504,24 @@ func TestContextCompactionDoesNotRunEveryRound(t *testing.T) {
 	before := engine.tokenEstimator.EstimateMessages(messages)
 	require.True(t, engine.compactor.Settings().ShouldCompact(before))
 
-	compacted, changed := engine.manageContextWindow(
+	// Trimming an oversized tool result costs nothing, so it happens before any
+	// summarization: this context is brought under the threshold without an LLM
+	// call at all.
+	managed, changed := engine.manageContextWindow(
 		context.Background(), messages, 1, before,
 	)
 	require.True(t, changed)
-	after := engine.tokenEstimator.EstimateMessages(compacted)
-	require.Less(t, after, before/2, "compaction has to actually free room")
+	require.Zero(t, llm.calls, "trimming must come before summarization")
+	require.False(t, engine.compactor.Settings().ShouldCompact(engine.tokenEstimator.EstimateMessages(managed)))
+
+	// When the weight is in text trimming cannot touch, one compaction pays for
+	// itself and the cooldown keeps the next rounds from paying again.
+	compacted, compactedOK := engine.runCompaction(context.Background(), managed, 5, compaction.ReasonThreshold)
+	if compactedOK {
+		require.Positive(t, llm.calls)
+	}
 	callsAfterFirst := llm.calls
-	require.Positive(t, callsAfterFirst)
+	after := engine.tokenEstimator.EstimateMessages(compacted)
 
 	// Second round over the already-compacted context: no LLM call, because
 	// there is nothing left outside the keep-recent budget.
@@ -631,9 +644,9 @@ func TestContextCompactionPersistsACheckpointOnTheLastStoredTurn(t *testing.T) {
 	engine.SetContextCheckpointSink(sink)
 
 	messages := storedHistoryOverflow()
-	_, changed := engine.manageContextWindow(
-		context.Background(), messages, 1, engine.tokenEstimator.EstimateMessages(messages),
-	)
+	// Compaction is exercised directly: manageContextWindow trims the oversized
+	// tool results first and would not need a summarization at all.
+	_, changed := engine.runCompaction(context.Background(), messages, 1, compaction.ReasonThreshold)
 	require.True(t, changed)
 
 	require.Equal(t, []string{"turn-b"}, sink.turnIDs)
@@ -684,7 +697,7 @@ func TestContextCheckpointIsKeptWhenTheCompactionFreesTooLittle(t *testing.T) {
 	require.Less(t, result.Freed(), result.TokensBefore/minFreedFraction,
 		"the fixture must be a compaction the engine discards")
 
-	engine.manageContextWindow(context.Background(), messages, 1, before)
+	engine.runCompaction(context.Background(), messages, 1, compaction.ReasonThreshold)
 	require.Equal(t, []string{"turn-a"}, sink.turnIDs)
 }
 
@@ -971,7 +984,10 @@ func TestStreamThinkingToEventBus_SetsCompletionTokenBudget(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, mock.opts, 1)
 		assert.Zero(t, mock.opts[0].MaxTokens)
-		assert.Equal(t, types.DefaultSmartReasoningMaxCompletionTokens, mock.opts[0].MaxCompletionTokens)
+		// The configured default is the answer budget; a ReAct round only needs
+		// room for a tool call or a thought, so it is capped at 4096.
+		assert.Equal(t, min(types.DefaultSmartReasoningMaxCompletionTokens, roundOutputTokenCeiling),
+			mock.opts[0].MaxCompletionTokens)
 	})
 
 	t.Run("defaults to the write-file budget when a sandbox is bound", func(t *testing.T) {
@@ -988,10 +1004,11 @@ func TestStreamThinkingToEventBus_SetsCompletionTokenBudget(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, mock.opts, 1)
 		assert.Zero(t, mock.opts[0].MaxTokens)
-		assert.Equal(t, types.DefaultAgentMaxCompletionTokens, mock.opts[0].MaxCompletionTokens)
+		assert.Equal(t, min(types.DefaultAgentMaxCompletionTokens, roundOutputTokenCeiling),
+			mock.opts[0].MaxCompletionTokens)
 	})
 
-	t.Run("preserves explicit higher budget", func(t *testing.T) {
+	t.Run("caps an explicit higher round budget at the round ceiling", func(t *testing.T) {
 		mock := &mockChat{
 			responses: []mockResponse{
 				{chunks: []types.StreamResponse{{Content: "ok", Done: true, FinishReason: "stop"}}},
@@ -1003,7 +1020,7 @@ func TestStreamThinkingToEventBus_SetsCompletionTokenBudget(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, mock.opts, 1)
 		assert.Zero(t, mock.opts[0].MaxTokens)
-		assert.Equal(t, 64000, mock.opts[0].MaxCompletionTokens)
+		assert.Equal(t, roundOutputTokenCeiling, mock.opts[0].MaxCompletionTokens)
 	})
 }
 

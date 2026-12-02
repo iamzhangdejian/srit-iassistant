@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	agenttoken "github.com/Tencent/WeKnora/internal/agent/token"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -165,6 +166,17 @@ func (c *Compactor) appendTurnPrefix(ctx context.Context, p *Preparation, histor
 	if !p.IsSplitTurn || len(p.TurnPrefixMessages) == 0 {
 		return history, false
 	}
+	// A short prefix is cheaper to archive than to summarize: the call costs a
+	// full generation, the archive is a copy, and the retained tail carries
+	// the conversation itself.
+	if c.estimator.EstimateMessages(p.TurnPrefixMessages) <= smallTurnPrefixTokens {
+		prefix := rawArchive(p.TurnPrefixMessages, c.settings.turnPrefixBudget(), c.estimator)
+		if history == "" {
+			history = "No prior history."
+		}
+		return history + splitTurnSeparator + prefix, false
+	}
+
 	degraded := false
 	prefix, err := c.summarize(
 		ctx, p.TurnPrefixMessages, p.OmittedTurnPrefix, "", turnPrefixInstructions, c.settings.turnPrefixBudget(),
@@ -311,6 +323,15 @@ func (c *Compactor) streamSummary(
 	}
 }
 
+// smallTurnPrefixTokens is the size below which a split turn's head is
+// archived verbatim instead of summarized: one generation saved per
+// compaction, and the head is usually just the request that started the turn.
+const smallTurnPrefixTokens = 1500
+
+// minUsableSummaryRunes is how much prose a truncated summary must keep to be
+// worth using instead of retrying, which truncates the same way.
+const minUsableSummaryRunes = 200
+
 // validateSummary rejects responses that cannot serve as a checkpoint.
 //
 // The length stop is the one worth spelling out: a summary cut off by the token
@@ -328,7 +349,15 @@ func validateSummary(content, finishReason string) error {
 	// for the engine and the Anthropic adapter, and a truncated summary is
 	// exactly as unusable here.
 	case "length", "max_tokens", "max_output_tokens", "model_context_window_exceeded":
-		return errors.New("generation hit the token cap and the summary is incomplete")
+		// A summary that ran into its cap is still prose that keeps the
+		// decisions; the retained tail carries the newest turns verbatim.
+		// Rejecting it bought nothing: with a compact summary budget the retry
+		// truncates the same way, so the run paid a second full generation and
+		// then degraded to a raw archive. Only a stub is unusable.
+		if utf8.RuneCountInString(strings.TrimSpace(content)) < minUsableSummaryRunes {
+			return errors.New("generation hit the token cap and the summary is too short to use")
+		}
+		return nil
 	}
 	return nil
 }

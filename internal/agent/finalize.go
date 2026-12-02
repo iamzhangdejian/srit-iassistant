@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
@@ -58,6 +59,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	providerDone := false
 	terminalContent := ""
 	splitter := agenttools.NewThinkStreamSplitter()
+	// The synthesis request offers no tools, but the model still emits its XML
+	// tool call as text now and then — the habit of the rounds before. Probed
+	// at the head of the stream and dropped instead of shown as the answer.
+	leak := &answerLeakProbe{}
 
 	var llmResult *streamLLMResult
 	var err error
@@ -90,6 +95,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 					return
 				}
 				_, answerContent := splitter.Feed(chunk.Content)
+				answerContent = leak.Feed(answerContent)
 				if splitter.TakeAnswerReset() {
 					_ = e.eventBus.Emit(
 						ctx,
@@ -101,7 +107,8 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 				}
 				if chunk.Done {
 					_, tail := splitter.Flush()
-					answerContent += tail
+					answerContent += leak.Feed(tail)
+					answerContent += leak.Flush()
 					providerDone = true
 				}
 				// Do not close the answer until the whole stream has succeeded: a
@@ -162,6 +169,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		}
 		answerStreamed, providerDone, terminalContent = false, false, ""
 		splitter = agenttools.NewThinkStreamSplitter()
+		leak = &answerLeakProbe{}
 	}
 	if err != nil {
 		logger.Errorf(ctx, "[Agent][FinalAnswer] Final answer generation failed: %v", err)
@@ -171,6 +179,23 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		})
 		return err
 	}
+	if leak.Leaked() && strings.TrimSpace(terminalContent) == "" {
+		notice := leakedToolCallNotice(len(state.RoundSteps))
+		logger.Warnf(ctx, "[Agent][FinalAnswer] The synthesis answered with a tool call instead "+
+			"of prose (type=%s); sending a notice instead of the call text", leak.Kind())
+		_ = e.eventBus.Emit(ctx, event.Event{
+			ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+			Data: event.AgentFinalAnswerData{Content: notice, Done: true},
+		})
+		common.PipelineWarn(ctx, "Agent", "final_answer_tool_call_leak", map[string]interface{}{
+			"session_id": sessionID,
+			"kind":       leak.Kind(),
+			"steps":      len(state.RoundSteps),
+		})
+		state.FinalAnswer = notice
+		return nil
+	}
+
 	_, tail := splitter.Flush()
 	_ = e.eventBus.Emit(ctx, event.Event{
 		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
@@ -337,4 +362,82 @@ func turnUsage(state *types.AgentState) *types.TokenUsage {
 	}
 	usage := state.TurnUsage
 	return &usage
+}
+
+// toolCallLeakMarkers are the shapes a gateway leaves when it hands the model's
+// tool-call syntax back as plain text. Qwen/vLLM emits the XML form when the
+// request carries no tools.
+var toolCallLeakMarkers = []string{
+	"<tool_call", "<function=", "<|tool_call", "<|python_tag|>", "<tool_call>",
+}
+
+// answerLeakProbe decides, from the head of the answer stream, whether the
+// "answer" is really a tool call. It holds back at most one marker's worth of
+// text, then either passes the answer through untouched or swallows it.
+type answerLeakProbe struct {
+	pending strings.Builder
+	decided bool
+	leaked  bool
+	kind    string
+}
+
+// Feed consumes one chunk of answer text and returns what may be shown.
+func (p *answerLeakProbe) Feed(chunk string) string {
+	if chunk == "" {
+		return ""
+	}
+	if p.decided {
+		if p.leaked {
+			return ""
+		}
+		return chunk
+	}
+	p.pending.WriteString(chunk)
+	text := strings.TrimLeft(p.pending.String(), " \t\r\n")
+	if text == "" {
+		return "" // Only whitespace so far: keep holding it back.
+	}
+	for _, marker := range toolCallLeakMarkers {
+		if strings.HasPrefix(text, marker) {
+			p.decided, p.leaked, p.kind = true, true, marker
+			p.pending.Reset()
+			return ""
+		}
+		if strings.HasPrefix(marker, text) {
+			return "" // Still a prefix of a marker: cannot decide yet.
+		}
+	}
+	p.decided = true
+	out := p.pending.String()
+	p.pending.Reset()
+	return out
+}
+
+// Flush commits a decision when the stream ended before one was reached.
+func (p *answerLeakProbe) Flush() string {
+	if p.decided {
+		return ""
+	}
+	p.decided = true
+	for _, marker := range toolCallLeakMarkers {
+		if strings.HasPrefix(strings.TrimLeft(p.pending.String(), " \t\r\n"), marker) {
+			p.leaked, p.kind = true, marker
+			p.pending.Reset()
+			return ""
+		}
+	}
+	out := p.pending.String()
+	p.pending.Reset()
+	return out
+}
+
+func (p *answerLeakProbe) Leaked() bool { return p.leaked }
+func (p *answerLeakProbe) Kind() string { return p.kind }
+
+// leakedToolCallNotice replaces a leaked call with something honest: the run
+// did collect evidence, the model just tried to keep going after tools closed.
+func leakedToolCallNotice(steps int) string {
+	return fmt.Sprintf("模型在收尾时又发起了一次工具调用，但本轮的检索已经结束，因此没有生成正文。\n\n"+
+		"本轮已执行 %d 步工具调用，证据都在上方的步骤里。需要更完整的内容可以回复「继续」，"+
+		"我会接着这些证据继续查并直接给出结论。", steps)
 }

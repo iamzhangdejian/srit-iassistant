@@ -213,7 +213,11 @@ func TestOverflowRecoveryLearnsContextWindow(t *testing.T) {
 	budgets := append([]int(nil), recorder.budgets...)
 	recorder.mu.Unlock()
 	require.GreaterOrEqual(t, len(budgets), 2)
-	assert.Equal(t, 24576, budgets[0], "the first request is the oversized one that exposes the real window")
-	assert.Equal(t, 16384, budgets[len(budgets)-1],
-		"after learning a 32k window the retry must ask for at most half of it")
+	// ReAct rounds are capped at the round ceiling, so the budget is the same
+	// before and after learning the window; what changes is the answer budget
+	// the final synthesis is allowed, which must now fit inside 32k.
+	assert.Equal(t, roundOutputTokenCeiling, budgets[0])
+	assert.Equal(t, roundOutputTokenCeiling, budgets[len(budgets)-1])
+	assert.Equal(t, 16384, engine.getCompletionTokenBudget(),
+		"after learning a 32k window the answer budget must ask for at most half of it")
 }
