@@ -111,6 +111,15 @@ func (h *Handler) StreamSynthesis(c *gin.Context) {
 		ttsModel.ID,
 	)
 
+	// The voice a vendor accepts is not universal: OpenAI names (alloy...),
+	// Alibaba's registered voice ids (Cherry...), or a per-tenant cloned voice.
+	// Operators pin theirs in the model's extra config, and a per-request voice
+	// still wins so the UI can offer a picker later.
+	voice := req.Voice
+	if voice == "" && ttsModel.Parameters.ExtraConfig != nil {
+		voice = ttsModel.Parameters.ExtraConfig["voice"]
+	}
+
 	// Set up SSE headers.
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
@@ -142,7 +151,7 @@ func (h *Handler) StreamSynthesis(c *gin.Context) {
 			// Synthesize this chunk.
 			synthReq := &tts.SynthesisRequest{
 				Text:  txt,
-				Voice: req.Voice,
+				Voice: voice,
 				Speed: req.Speed,
 				Format: "mp3",
 			}

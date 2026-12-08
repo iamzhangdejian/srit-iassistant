@@ -2471,8 +2471,13 @@ func (h *InitializationHandler) CheckTTSModel(c *gin.Context) {
 	model := h.buildTestModel(&req, types.ModelTypeTTS, types.ModelSourceRemote)
 	client := openaitts.NewClient(
 		model.Parameters.BaseURL, model.Parameters.APIKey, model.Name, model.ID)
+	voice := ""
+	if model.Parameters.ExtraConfig != nil {
+		voice = model.Parameters.ExtraConfig["voice"]
+	}
 	res, err := client.Synthesize(ctx, &tts.SynthesisRequest{
 		Text:   "你好，这是一段语音合成测试。",
+		Voice:  voice,
 		Format: "mp3",
 	})
 
@@ -2501,6 +2506,9 @@ func (h *InitializationHandler) CheckTTSModel(c *gin.Context) {
 		case strings.Contains(errMsg, "model") && strings.Contains(errMsg, "not found"):
 			available = false
 			message = fmt.Sprintf("模型不存在，请检查模型名称：%s", errMsg)
+		case strings.Contains(strings.ToLower(errMsg), "voice") && strings.Contains(errMsg, "invalid"):
+			available = false
+			message = fmt.Sprintf("网关拒绝了音色（voice）：请在模型配置里填写该网关支持的音色 ID，留空会用默认值：%s", errMsg)
 		default:
 			available = false
 			message = fmt.Sprintf("语音合成失败：%s", errMsg)
