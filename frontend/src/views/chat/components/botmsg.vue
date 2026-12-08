@@ -86,6 +86,11 @@
                     :title="$t('agent.copy')">
                     <ChatActionIcon name="copy" />
                 </t-button>
+                <t-button size="small" variant="outline" shape="round" @click.stop="handleTTS"
+                    :title="ttsState === 'playing' ? $t('chat.tts.pause') : $t('chat.tts.play')"
+                    :loading="ttsState === 'connecting'">
+                    <ChatActionIcon :name="ttsState === 'playing' ? 'pause-circle' : 'sound'" />
+                </t-button>
                 <t-button size="small" variant="outline" shape="round" @click.stop="handleAddToKnowledge"
                     :title="$t('agent.addToKnowledgeBase')">
                     <ChatActionIcon name="bookmark-add" />
@@ -194,6 +199,7 @@ import {
 import { refreshMarkdownEnhancements } from '@/utils/markdownEnhancements';
 import { useChatCitationPopover } from '@/composables/useChatCitationPopover';
 import { useTypewriter } from '@/composables/useTypewriter';
+import { useStreamingTTS } from '@/composables/useStreamingTTS';
 import { vStableHtml } from '@/directives/stableHtml';
 import { SKILL_ICON } from '@/types/mention';
 
@@ -374,6 +380,54 @@ const artifactRefLabels = computed(() => ({
     missingHint: t('agent.artifactDrawer.inlineMissing'),
     deletedHint: t('agent.artifactDrawer.inlineDeleted'),
 }));
+
+// -----------------------------------------------------------------------------
+// TTS (Text-to-Speech) streaming synthesis
+// -----------------------------------------------------------------------------
+const { state: ttsState, progress: ttsProgress, synthesize: ttsSynthesize, stop: ttsStop } = useStreamingTTS();
+
+const handleTTS = () => {
+    if (ttsState.value === 'playing' || ttsState.value === 'connecting') {
+        ttsStop();
+        return;
+    }
+
+    // Get the text to synthesize.
+    const text = props.content || props.session?.content || '';
+    if (!text) {
+        MessagePlugin.warning(t('chat.tts.noText'));
+        return;
+    }
+
+    // Strip Markdown for TTS.
+    const cleanText = text
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/`[^`]+`/g, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+        .replace(/^#+\s+/gm, '')
+        .replace(/^>\s+/gm, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+    if (!cleanText) {
+        MessagePlugin.warning(t('chat.tts.noText'));
+        return;
+    }
+
+    ttsSynthesize(cleanText, {
+        onEnded: () => {
+            MessagePlugin.success(t('chat.tts.ended'));
+        },
+        onError: (err) => {
+            MessagePlugin.error(t('chat.tts.error', { message: err.message }));
+        },
+    });
+};
 
 const preview = (url) => {
     nextTick(() => {

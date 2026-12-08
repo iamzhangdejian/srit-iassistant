@@ -4701,6 +4701,16 @@ export default {
       skipNoSandbox: '對話已回滾，工作區未改動（當前沒有沙箱）',
       skipNoCheckpoint: '對話已回滾，工作區未改動（沒有可回退的檢查點）'
     },
+    tts: {
+      play: '朗讀',
+      pause: '暫停',
+      noText: '沒有可朗讀的內容',
+      ended: '朗讀完成',
+      error: '朗讀失敗：{message}',
+      connecting: '正在連接…',
+      playing: '正在朗讀…',
+      progress: '朗讀進度 {progress}%'
+    },
     sandbox: {
       panelTitle: '沙箱可視化',
       tabArtifacts: '產物',

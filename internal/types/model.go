@@ -20,6 +20,7 @@ const (
 	ModelTypeKnowledgeQA ModelType = "KnowledgeQA" // KnowledgeQA model
 	ModelTypeVLLM        ModelType = "VLLM"        // VLLM model
 	ModelTypeASR         ModelType = "ASR"         // ASR (Automatic Speech Recognition) model
+	ModelTypeTTS         ModelType = "TTS"         // TTS (Text-to-Speech) model
 )
 
 // ModelStatus represents the status of the model
@@ -51,6 +52,7 @@ const (
 	ModelUsageBindingQueryUnderstandModel ModelUsageBinding = "query_understand_model"
 	ModelUsageBindingFollowUpModel        ModelUsageBinding = "follow_up_model"
 	ModelUsageBindingExtractModel         ModelUsageBinding = "extract_model"
+	ModelUsageBindingTTSModel             ModelUsageBinding = "tts_model"
 )
 
 // ModelUsageResource is the minimal, non-sensitive projection returned when a

@@ -4529,6 +4529,16 @@ export default {
       skipNoSandbox: 'Conversation rewound; workspace was left unchanged (no sandbox is bound)',
       skipNoCheckpoint: 'Conversation rewound; workspace was left unchanged (no checkpoint to restore)'
     },
+    tts: {
+      play: 'Read aloud',
+      pause: 'Pause',
+      noText: 'No text to read',
+      ended: 'Reading complete',
+      error: 'Reading failed: {message}',
+      connecting: 'Connecting…',
+      playing: 'Reading…',
+      progress: 'Reading {progress}%'
+    },
     requestInfoTitle: 'Request info',
     requestInfoRequestId: 'Request ID',
     requestInfoMessageId: 'Message ID',

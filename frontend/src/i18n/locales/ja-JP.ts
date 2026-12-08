@@ -4701,6 +4701,16 @@ export default {
       skipNoSandbox: '会話は巻き戻しましたが、ワークスペースは変更していません（サンドボックスがありません）',
       skipNoCheckpoint: '会話は巻き戻しましたが、ワークスペースは変更していません（戻せるチェックポイントがありません）'
     },
+    tts: {
+      play: '読み上げ',
+      pause: '一時停止',
+      noText: '読み上げるテキストがありません',
+      ended: '読み上げ完了',
+      error: '読み上げ失敗：{message}',
+      connecting: '接続中…',
+      playing: '読み上げ中…',
+      progress: '読み上げ進行 {progress}%'
+    },
     sandbox: {
       panelTitle: 'サンドボックス',
       tabArtifacts: 'ファイル',

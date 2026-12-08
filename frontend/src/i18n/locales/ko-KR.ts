@@ -4701,6 +4701,16 @@ export default {
       skipNoSandbox: '대화는 되돌렸지만 작업 영역은 변경하지 않았습니다(샌드박스가 없음)',
       skipNoCheckpoint: '대화는 되돌렸지만 작업 영역은 변경하지 않았습니다(되돌릴 체크포인트가 없음)'
     },
+    tts: {
+      play: '읽어주기',
+      pause: '일시정지',
+      noText: '읽어줄 텍스트가 없습니다',
+      ended: '읽어주기 완료',
+      error: '읽어주기 실패: {message}',
+      connecting: '연결 중…',
+      playing: '읽어주는 중…',
+      progress: '읽어주기 진행 {progress}%'
+    },
     sandbox: {
       panelTitle: '샌드박스',
       tabArtifacts: '파일',

@@ -57,6 +57,9 @@ func RegisterSessionRoutes(
 		// Chat-box voice input: not session-bound so the new-chat page can dictate
 		// before a session exists. The agent's ASR switch gates it in the handler.
 		sessions.POST("/transcriptions", handler.TranscribeVoiceInput)
+		// Streaming TTS: synthesizes text to audio in chunks, pushed via SSE.
+		// Not session-bound; the agent's TTS switch gates it in the handler.
+		sessions.POST("/synthesize-stream", handler.StreamSynthesis)
 		sessions.GET("/:id", handler.GetSession)
 		sessions.GET("", handler.GetSessionsByTenant)
 		sessions.PUT("/:id", handler.UpdateSession)
