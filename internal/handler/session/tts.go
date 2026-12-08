@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,7 +12,9 @@ import (
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/providers/openaitts"
 	"github.com/Tencent/WeKnora/internal/models/tts"
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,9 +23,10 @@ const maxTTSCharsPerRequest = 10000
 
 // StreamSynthesisRequest is the body for /sessions/synthesize-stream.
 type StreamSynthesisRequest struct {
-	Text  string  `json:"text"`
-	Voice string  `json:"voice,omitempty"`
-	Speed float64 `json:"speed,omitempty"`
+	Text    string  `json:"text"`
+	ModelID string  `json:"model_id,omitempty"` // TTS model ID; empty = auto-detect first TTS model
+	Voice   string  `json:"voice,omitempty"`
+	Speed   float64 `json:"speed,omitempty"`
 }
 
 // ttsChunkEvent is one SSE event carrying an audio chunk.
@@ -92,6 +96,21 @@ func (h *Handler) StreamSynthesis(c *gin.Context) {
 		return
 	}
 
+	// Resolve TTS model.
+	ttsModel, err := h.resolveTTSModel(ctx, req.ModelID)
+	if err != nil {
+		_ = c.Error(apperrors.NewBadRequestError(fmt.Sprintf("TTS model not available: %v", err)))
+		return
+	}
+
+	// Create TTS client.
+	client := openaitts.NewClient(
+		ttsModel.Parameters.BaseURL,
+		ttsModel.Parameters.APIKey,
+		ttsModel.Name,
+		ttsModel.ID,
+	)
+
 	// Set up SSE headers.
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
@@ -120,22 +139,39 @@ func (h *Handler) StreamSynthesis(c *gin.Context) {
 			default:
 			}
 
-			// TODO: integrate with actual TTS model service.
-			// For now, return a placeholder error.
-			// In production, this would call h.ttsService.Synthesize(ctx, req).
-			_ = idx
-			_ = txt
-
-			// Placeholder: simulate synthesis failure.
-			// Replace with actual TTS call.
-			event := ttsChunkEvent{
-				Index:  idx,
-				Total:  len(chunks),
-				Audio:  "",
+			// Synthesize this chunk.
+			synthReq := &tts.SynthesisRequest{
+				Text:  txt,
+				Voice: req.Voice,
+				Speed: req.Speed,
 				Format: "mp3",
 			}
+			result, err := client.Synthesize(ctx, synthReq)
+			if err != nil {
+				logger.Warnf(ctx, "tts: chunk %d synthesis failed: %v", idx, err)
+				// Record failure but don't block other chunks.
+				mu.Lock()
+				results[idx] = ttsChunkEvent{
+					Index: idx,
+					Total: len(chunks),
+					Audio: "",
+					Format: "mp3",
+				}
+				mu.Unlock()
+				return
+			}
+
+			// Encode audio to base64 for SSE transport.
+			audioBase64 := base64.StdEncoding.EncodeToString(result.Audio)
+
 			mu.Lock()
-			results[idx] = event
+			results[idx] = ttsChunkEvent{
+				Index:    idx,
+				Total:    len(chunks),
+				Audio:    audioBase64,
+				Format:   result.Format,
+				Duration: result.Duration,
+			}
 			mu.Unlock()
 		}(i, chunk)
 	}
@@ -205,3 +241,38 @@ func formatDuration(seconds float64) string {
 
 // ttsTimeout is the maximum time to wait for one chunk synthesis.
 const ttsTimeout = 30 * time.Second
+
+// resolveTTSModel finds a TTS model to use for synthesis.
+// If modelID is provided, it looks up that specific model.
+// Otherwise, it returns the first TTS-type model found for the tenant.
+func (h *Handler) resolveTTSModel(ctx context.Context, modelID string) (*types.Model, error) {
+	// Get tenant ID from context.
+	tenant, ok := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
+	if !ok || tenant == nil {
+		return nil, fmt.Errorf("tenant not found in context")
+	}
+
+	if modelID != "" {
+		// Look up specific model.
+		model, err := h.modelService.GetModelByID(ctx, modelID)
+		if err != nil {
+			return nil, fmt.Errorf("model %s not found: %w", modelID, err)
+		}
+		if model.Type != types.ModelTypeTTS {
+			return nil, fmt.Errorf("model %s is not a TTS model (type=%s)", modelID, model.Type)
+		}
+		return model, nil
+	}
+
+	// Auto-detect: find first TTS model for this tenant.
+	models, err := h.modelService.ListModels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list models: %w", err)
+	}
+	for _, m := range models {
+		if m.Type == types.ModelTypeTTS && m.TenantID == tenant.ID {
+			return m, nil
+		}
+	}
+	return nil, fmt.Errorf("no TTS model configured; add one in Model Management")
+}

@@ -3,6 +3,7 @@ import { ref, onUnmounted } from 'vue';
 export type TTSState = 'idle' | 'connecting' | 'playing' | 'paused' | 'ended' | 'error';
 
 export interface StreamingTTSOptions {
+  modelId?: string; // TTS model ID; empty = backend auto-detects first TTS model
   voice?: string;
   speed?: number;
   onEnded?: () => void;
@@ -96,6 +97,7 @@ export function useStreamingTTS() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text,
+          model_id: options?.modelId,
           voice: options?.voice,
           speed: options?.speed,
         }),
