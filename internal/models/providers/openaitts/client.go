@@ -47,6 +47,24 @@ type synthesisRequest struct {
 	Speed float64 `json:"speed,omitempty"`
 }
 
+// speechURL builds the synthesis endpoint from the configured base URL.
+//
+// Operators paste whatever the vendor's dashboard shows. OpenAI documents
+// https://api.openai.com/v1, Alibaba documents .../compatible-mode/v1, and
+// some gateways hand out a bare host. Appending "/v1/audio/speech" blindly
+// produced ".../compatible-mode/v1/v1/audio/speech", which DashScope answers
+// with 400 InvalidParameter "url error, please check url" — so the version
+// segment is only added when the base URL does not already end with one.
+func speechURL(baseURL string) string {
+	base := strings.TrimRight(baseURL, "/")
+	switch {
+	case strings.HasSuffix(base, "/v1"), strings.HasSuffix(base, "/v1beta"):
+		return base + "/audio/speech"
+	default:
+		return base + "/v1/audio/speech"
+	}
+}
+
 // Synthesize sends text to the TTS endpoint and returns the audio.
 func (c *Client) Synthesize(ctx context.Context, req *tts.SynthesisRequest) (*tts.SynthesisResult, error) {
 	if req == nil || req.Text == "" {
@@ -83,8 +101,7 @@ func (c *Client) Synthesize(ctx context.Context, req *tts.SynthesisRequest) (*tt
 		return nil, fmt.Errorf("tts: marshal request: %w", err)
 	}
 
-	url := c.baseURL + "/v1/audio/speech"
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, speechURL(c.baseURL), bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("tts: create request: %w", err)
 	}
