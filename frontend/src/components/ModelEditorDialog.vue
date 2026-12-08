@@ -616,7 +616,7 @@
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import {
-  checkOllamaModels, checkRemoteModel, testEmbeddingModel, checkRerankModel, checkASRModel, listOllamaModels,
+  checkOllamaModels, checkRemoteModel, testEmbeddingModel, checkRerankModel, checkASRModel, checkTTSModel, listOllamaModels,
   downloadOllamaModel, getDownloadProgress, checkOllamaStatus, resolveModelCatalog,
   type OllamaModelInfo, type ModelProviderOption, type ModelProviderExtraField,
   type ModelProviderExtraFieldOption, type ModelCatalogEntry,
@@ -2076,6 +2076,19 @@ const checkRemoteAPI = async () => {
       case 'asr':
         // ASR 模型（语音识别）— 使用专用的 ASR 测试接口（/v1/audio/transcriptions）
         result = await checkASRModel({
+          modelName: formData.value.modelName,
+          baseUrl: formData.value.baseUrl || '',
+          apiKey: formData.value.apiKey || '',
+          provider: formData.value.provider,
+          ...idPayload,
+          ...headerPayload,
+          ...extraPayload,
+        })
+        break
+
+      case 'tts':
+        // TTS 模型（语音合成）— 使用专用接口合成一句示例（/v1/audio/speech）
+        result = await checkTTSModel({
           modelName: formData.value.modelName,
           baseUrl: formData.value.baseUrl || '',
           apiKey: formData.value.apiKey || '',

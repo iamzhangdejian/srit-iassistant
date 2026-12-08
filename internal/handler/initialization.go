@@ -27,7 +27,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/providers"
+	"github.com/Tencent/WeKnora/internal/models/providers/openaitts"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
+	"github.com/Tencent/WeKnora/internal/models/tts"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -2416,6 +2418,98 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 	}
 
 	logger.Infof(ctx, "ASR model check completed, available: %v, message: %s", available, message)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"available": available,
+			"message":   message,
+		},
+	})
+}
+
+// CheckTTSModel godoc
+// @Summary      检查TTS模型
+// @Description  检查TTS（语音合成）模型连接是否正常，通过合成一句示例文本测试 /v1/audio/speech 端点
+// @Tags         初始化
+// @Accept       json
+// @Produce      json
+// @Param        request  body      handler.ModelTestRequest  true  "TTS检查请求"
+// @Success      200      {object}  map[string]interface{}  "检查结果"
+// @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /initialization/tts/check [post]
+func (h *InitializationHandler) CheckTTSModel(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	logger.Info(ctx, "Checking TTS model connection")
+
+	var req ModelTestRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "Failed to parse TTS model check request", err)
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	h.fillSecretsFromStoredModel(ctx, &req)
+
+	if req.ModelName == "" || req.BaseURL == "" {
+		logger.Error(ctx, "Model name and base URL are required for TTS check")
+		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
+		return
+	}
+
+	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
+		logger.Warnf(ctx, "SSRF validation failed for TTS BaseURL: %v", err)
+		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
+		return
+	}
+
+	// A TTS model answers /v1/audio/speech with audio bytes. Synthesize one
+	// short line so a working endpoint is distinguished from one that only
+	// accepted the TCP connection.
+	model := h.buildTestModel(&req, types.ModelTypeTTS, types.ModelSourceRemote)
+	client := openaitts.NewClient(
+		model.Parameters.BaseURL, model.Parameters.APIKey, model.Name, model.ID)
+	res, err := client.Synthesize(ctx, &tts.SynthesisRequest{
+		Text:   "你好，这是一段语音合成测试。",
+		Format: "mp3",
+	})
+
+	available := true
+	message := "TTS连接成功"
+	if err != nil {
+		errMsg := err.Error()
+		// Same ladder as the ASR check: name the likely cause and keep the
+		// upstream text so the operator can see which one it was.
+		switch {
+		case strings.Contains(errMsg, "401") || strings.Contains(errMsg, "Unauthorized") || strings.Contains(errMsg, "authentication"):
+			available = false
+			message = fmt.Sprintf("认证失败，请检查API Key：%s", errMsg)
+		case strings.Contains(errMsg, "403") || strings.Contains(errMsg, "Forbidden"):
+			available = false
+			message = fmt.Sprintf("访问被拒绝，请检查API Key权限或网络代理/安全软件拦截：%s", errMsg)
+		case strings.Contains(errMsg, "timeout") || strings.Contains(errMsg, "context deadline exceeded"):
+			available = false
+			message = fmt.Sprintf("连接超时，请检查网络连接：%s", errMsg)
+		case strings.Contains(errMsg, "404") || strings.Contains(errMsg, "Not Found"):
+			available = false
+			message = fmt.Sprintf("API端点不存在，请检查Base URL：%s", errMsg)
+		case strings.Contains(errMsg, "connection refused") || strings.Contains(errMsg, "no such host") || strings.Contains(errMsg, "dial tcp"):
+			available = false
+			message = fmt.Sprintf("无法连接到服务器，请检查Base URL：%s", errMsg)
+		case strings.Contains(errMsg, "model") && strings.Contains(errMsg, "not found"):
+			available = false
+			message = fmt.Sprintf("模型不存在，请检查模型名称：%s", errMsg)
+		default:
+			available = false
+			message = fmt.Sprintf("语音合成失败：%s", errMsg)
+		}
+	} else if res != nil {
+		message = fmt.Sprintf("TTS连接成功，返回 %s 音频 %d 字节", res.Format, len(res.Audio))
+	}
+
+	logger.Infof(ctx, "TTS model check completed, available: %v, message: %s", available, message)
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
