@@ -328,6 +328,8 @@ const canRun = computed(() => {
   if (useSimilarityMode.value) return !!input.value.trim() && (documents.value.length > 0 || !!file.value)
   if (needsFile.value && !file.value) return false
   if (['ASR', 'VLLM'].includes(selectedModel.value.type) || (selectedModel.value.type === 'Embedding' && useImageMode.value)) return true
+  // TTS: the backend synthesizes a default line when the input is empty.
+  if (selectedModel.value.type === 'TTS') return true
   if (selectedModel.value.type === 'Rerank') return !!input.value.trim() && (useImageMode.value ? !!file.value : documents.value.length > 0)
   return !!input.value.trim() || (isChat.value && acceptsImages.value && !!file.value)
 })
@@ -339,6 +341,7 @@ const allModelTypeOptions = computed(() => {
     Rerank: { short: 'rerank', icon: 'filter-sort' },
     VLLM: { short: 'vllm', icon: 'image' },
     ASR: { short: 'asr', icon: 'sound' },
+    TTS: { short: 'tts', icon: 'sound' },
   }
   return (Object.keys(keys) as DebugModelType[]).map(value => ({
     value,

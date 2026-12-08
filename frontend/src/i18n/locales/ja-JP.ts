@@ -3448,7 +3448,8 @@ export default {
       embedding: '埋め込み',
       rerank: 'リランク',
       vllm: '視覚',
-      asr: '音声'
+      asr: '音声',
+      tts: '音声合成',
     }
   },
   mcpSettings: {

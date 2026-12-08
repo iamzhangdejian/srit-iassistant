@@ -3448,7 +3448,8 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: '비전',
-      asr: '음성'
+      asr: '음성',
+      tts: '음성 합성',
     }
   },
   mcpSettings: {

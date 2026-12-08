@@ -723,7 +723,7 @@ const LEGACY_THINKING_CONTROL_VALUES = ['none', 'enable_thinking', 'thinking_typ
 /** Keys of extra_config that are edited by dedicated controls, not the generic renderer. */
 const RESERVED_EXTRA_CONFIG_KEYS = new Set(['thinking_control'])
 
-type EditorModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
+type EditorModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr' | 'tts'
 
 interface Props {
   visible: boolean
@@ -762,6 +762,7 @@ const modelTypeChoices = computed(() => ([
   { value: 'rerank' as const, label: t('modelSettings.typeShort.rerank'), icon: 'filter-sort' },
   { value: 'vllm' as const, label: t('modelSettings.typeShort.vllm'), icon: 'image' },
   { value: 'asr' as const, label: t('modelSettings.typeShort.asr'), icon: 'sound' },
+  { value: 'tts' as const, label: t('modelSettings.typeShort.tts'), icon: 'sound' },
 ]))
 
 // 厂商列表完全来自后端目录（store 按模型类型缓存）；前端不再维护任何厂商表。
@@ -1336,6 +1337,7 @@ const modelTypeIcon = computed(() => {
     rerank: 'filter-sort',
     vllm: 'image',
     asr: 'sound',
+    tts: 'sound',
   }
   return map[activeModelType.value] || 'setting'
 })
@@ -1574,7 +1576,7 @@ const getModelNamePlaceholder = () => {
       ? t('model.editor.modelNamePlaceholder.localVllm')
       : t('model.editor.modelNamePlaceholder.remoteVllm')
   }
-  if (activeModelType.value === 'asr') {
+  if (activeModelType.value === 'asr' || activeModelType.value === 'tts') {
     return t('model.editor.modelNamePlaceholder.remoteAsr')
   }
   return formData.value.source === 'local'
@@ -1586,7 +1588,7 @@ const getBaseUrlPlaceholder = () => {
   if (activeModelType.value === 'vllm') {
     return t('model.editor.baseUrlPlaceholderVllm')
   }
-  if (activeModelType.value === 'asr') {
+  if (activeModelType.value === 'asr' || activeModelType.value === 'tts') {
     return t('model.editor.baseUrlPlaceholderAsr')
   }
   return t('model.editor.baseUrlPlaceholder')

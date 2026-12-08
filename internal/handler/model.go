@@ -18,7 +18,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
+	"github.com/Tencent/WeKnora/internal/models/providers/openaitts"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
+	"github.com/Tencent/WeKnora/internal/models/tts"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -723,6 +725,33 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 			observations["segment_count"] = len(result.Segments)
 		}
 		writeModelDebugResult(c, started, requestPreview, result, callErr, observations)
+	case types.ModelTypeTTS:
+		// A TTS model has no text answer to show: synthesize a short line and
+		// report what came back (format, byte count, duration) instead of
+		// shipping the audio itself over the debug endpoint.
+		text := strings.TrimSpace(input)
+		if text == "" {
+			text = "你好，这是一段语音合成测试。"
+		}
+		instance := openaitts.NewClient(
+			model.Parameters.BaseURL, model.Parameters.APIKey, model.Name, model.ID)
+		speech, callErr := instance.Synthesize(ctx, &tts.SynthesisRequest{
+			Text:   text,
+			Format: "mp3",
+		})
+		var payload any
+		if speech != nil {
+			observations["text_characters"] = len([]rune(text))
+			observations["audio_bytes"] = len(speech.Audio)
+			observations["audio_format"] = speech.Format
+			payload = gin.H{
+				"text":     text,
+				"format":   speech.Format,
+				"bytes":    len(speech.Audio),
+				"duration": speech.Duration,
+			}
+		}
+		writeModelDebugResult(c, started, requestPreview, payload, callErr, observations)
 	default:
 		c.Error(errors.NewBadRequestError("unsupported model type"))
 	}

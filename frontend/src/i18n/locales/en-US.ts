@@ -5748,7 +5748,8 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: 'Vision',
-      asr: 'Speech'
+      asr: 'Speech',
+      tts: 'TTS'
     },
     actions: {
       addModel: 'Add Model',

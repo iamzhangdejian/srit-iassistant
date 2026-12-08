@@ -3448,7 +3448,8 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: 'Зрение',
-      asr: 'Речь'
+      asr: 'Речь',
+      tts: 'Синтез речи',
     }
   },
   mcpSettings: {
