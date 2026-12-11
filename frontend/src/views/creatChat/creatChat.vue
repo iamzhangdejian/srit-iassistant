@@ -264,10 +264,32 @@ watch(
     { deep: true },
 );
 
-onMounted(() => {
-    void initProjects();
+onMounted(async () => {
+    await initProjects();
     fetchSuggestedQuestions();
+    await startFromFirstRun();
 });
+
+/**
+ * 首启向导第 3 屏把「选好的知识库 + 第一个问题」带过来。
+ *
+ * 参数消费后立即从 URL 摘掉：刷新页面不该把同一个问题再问一遍。
+ * 项目由 initProjects 先处理完，这里只保证知识库选择先于会话创建落进
+ * settingsStore —— createNewSession 读的就是这份选择。
+ */
+async function startFromFirstRun() {
+    const kbId = typeof route.query.kb === 'string' ? route.query.kb : '';
+    const question = typeof route.query.q === 'string' ? route.query.q.trim() : '';
+    if (!kbId && !question) return;
+    if (kbId) {
+        settingsStore.settings.selectedKnowledgeBases = [kbId];
+    }
+    if (!question) return;
+    const { kb: _kb, q: _q, ...rest } = route.query;
+    await router.replace({ path: route.path, query: rest });
+    await nextTick();
+    inputFieldRef.value?.triggerSend(question, {});
+}
 
 /**
  * 拉项目列表，并识别从侧栏/项目页带过来的 `?project=<id>`。

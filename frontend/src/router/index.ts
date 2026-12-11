@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { useSettingsStore } from '@/stores/settings'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
+import { shouldShowFirstRun } from './firstRunGate'
 import { MessagePlugin } from 'tdesign-vue-next'
 import i18n from '@/i18n'
 import { normalizeSettingsSection } from '@/config/settingsRoute'
@@ -50,6 +51,14 @@ function hasPendingOIDCCallback() {
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    // 首启向导：只在「本机还没有任何模型」时由守卫带入，见 firstRunGate。
+    {
+      path: '/welcome',
+      name: 'firstRunWizard',
+      component: () => import('../views/onboarding/FirstRunWizard.vue'),
+      meta: { requiresAuth: true },
+    },
+
     {
       path: "/",
       // OEM: 首页直接进入对话页（系统主视图）
@@ -241,6 +250,8 @@ const router = createRouter({
 // 这里不再有 auto-setup 的一次性开关：建号是幂等的，失败时登录页会给出
 // 「请通过桌面版应用启动」的提示，不需要守卫自己记住“试过了”。
 let liteDeepLinkRestoreDone = false
+// 首启判定只对「进入应用后的第一次落地」做一次，避免在首页与向导之间来回比对。
+let firstRunCheckedForThisEntry = false
 
 // 路由守卫：检查认证状态和系统初始化状态
 router.beforeEach(async (to, from, next) => {
@@ -365,6 +376,19 @@ router.beforeEach(async (to, from, next) => {
   if (to.meta.requiresSystemAdmin === true) {
     if (!authStore.isSystemAdmin) {
       next(OEM_HOME_ROUTE)
+      return
+    }
+  }
+
+  // 首启向导：本机还没有任何模型配置时，把默认落地页换成三屏向导。
+  //
+  // 只拦默认首页，不拦深链——用户从收藏、文档链接直接跳到设置或某个知识库时
+  // 被拽回向导会很恼火；向导是引路，不是门禁。
+  // requiresAuth 已在上面处理，这里能走到就说明授权与登录都过了。
+  if (to.path === OEM_HOME_ROUTE && !firstRunCheckedForThisEntry) {
+    firstRunCheckedForThisEntry = true
+    if (await shouldShowFirstRun()) {
+      next({ path: '/welcome', replace: true })
       return
     }
   }
