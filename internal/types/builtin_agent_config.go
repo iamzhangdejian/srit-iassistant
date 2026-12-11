@@ -41,9 +41,23 @@ type builtinAgentsFile struct {
 
 var (
 	builtinAgentEntries     map[string]*BuiltinAgentEntry // keyed by agent ID
+	builtinAgentIDsInFile   []string                      // YAML 文件里的声明顺序
 	builtinAgentEntriesMu   sync.RWMutex
 	builtinAgentEntriesOnce sync.Once
 )
+
+// GetBuiltinAgentIDsInFile 返回 builtin_agents.yaml 中声明的 ID 顺序。
+//
+// 与 GetBuiltinAgentIDs 的区别：后者是「对话智能体选择器」的固定展示顺序（含硬编码
+// 内置项、不含内部智能体），而这里就是文件里写了什么、什么顺序——岗位专家包等
+// 「运营在 YAML 里加一段就上线」的能力需要它，否则每加一个包都要改 Go 常量。
+func GetBuiltinAgentIDsInFile() []string {
+	builtinAgentEntriesMu.RLock()
+	defer builtinAgentEntriesMu.RUnlock()
+	out := make([]string, len(builtinAgentIDsInFile))
+	copy(out, builtinAgentIDsInFile)
+	return out
+}
 
 // LoadBuiltinAgentsConfig loads built-in agent definitions from the given
 // config directory (e.g. "./config"). The file must be named "builtin_agents.yaml".
@@ -76,9 +90,11 @@ func LoadBuiltinAgentsConfig(configDir string) error {
 		defer builtinAgentEntriesMu.Unlock()
 
 		builtinAgentEntries = make(map[string]*BuiltinAgentEntry, len(file.BuiltinAgents))
+		builtinAgentIDsInFile = make([]string, 0, len(file.BuiltinAgents))
 		for i := range file.BuiltinAgents {
 			entry := &file.BuiltinAgents[i]
 			builtinAgentEntries[entry.ID] = entry
+			builtinAgentIDsInFile = append(builtinAgentIDsInFile, entry.ID)
 		}
 
 		// Rebuild the BuiltinAgentRegistry so that IsBuiltinAgentID / GetBuiltinAgent

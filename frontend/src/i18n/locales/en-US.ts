@@ -736,6 +736,11 @@ export default {
         desc: 'Everything starts here: upload documents, web pages or FAQs and Knowledge Workbench parses and indexes them automatically. Click here to open knowledge bases.'
       },
       chat: {
+        expertPack: {
+          placeholder: 'Pick a specialist',
+          default: 'Default assistant',
+          hint: 'This session follows the specialist\'s prompt and tools',
+        },
         title: 'Start an AI chat',
         desc: 'Ask questions grounded in your knowledge base and get accurate answers with cited sources. Click here to start a new chat.'
       },

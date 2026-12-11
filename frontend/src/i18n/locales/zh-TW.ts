@@ -3474,6 +3474,11 @@ export default {
       empty: '暫無 Embedding 模型'
     },
     chat: {
+      expertPack: {
+        placeholder: '選擇崗位專家',
+        default: '預設助手',
+        hint: '選中後本會話依該崗位的提示與工具執行',
+      },
       title: '對話模型',
       desc: '設定用於對話的大型語言模型',
       empty: '暫無對話模型'

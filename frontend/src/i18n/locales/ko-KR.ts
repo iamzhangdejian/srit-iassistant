@@ -3474,6 +3474,11 @@ export default {
       empty: 'Embedding 모델 없음'
     },
     chat: {
+      expertPack: {
+        placeholder: '전문가 선택',
+        default: '기본 어시스턴트',
+        hint: '선택하면 이 세션은 해당 전문가의 지시와 도구로 동작합니다',
+      },
       title: '대화 모델',
       desc: '대화용 대규모 언어 모델 설정',
       empty: '대화 모델 없음'

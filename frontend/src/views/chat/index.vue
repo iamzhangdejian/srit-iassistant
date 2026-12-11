@@ -9,6 +9,11 @@
     }">
         <div v-if="!embeddedMode" class="chat-topbar">
             <ChatHeader :session="currentSession" />
+            <div v-if="expertPacks.length" class="chat-expert-select">
+                <t-select :model-value="selectedExpertId" :options="expertOptions" size="small"
+                    :placeholder="t('chat.expertPack.placeholder')" :title="t('chat.expertPack.hint')"
+                    @update:model-value="onExpertChange" />
+            </div>
             <div v-if="!sandboxPanel.visible.value" class="sandbox-header-toggle">
                 <t-tooltip placement="bottom">
                     <template #content>{{ t('chatHeader.toggleSandboxPanel') }}</template>
@@ -256,6 +261,7 @@ import { resolveForkAffordance } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
 import { getSuggestedQuestions, BUILTIN_MAIN_ASSISTANT_ID } from "@/api/agent/index";
+import { listExpertPacks } from '@/api/expertPack/index';
 import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { useStream } from '../../api/chat/streame'
@@ -347,6 +353,24 @@ const isAgentStreamSession = () => true;
 const uiStore = useUIStore();
 const { navigateToKnowledgeBaseList } = useKnowledgeBaseCreationNavigation();
 const { t } = useI18n();
+
+// 岗位专家包（v3.48）：选一次，后续每轮都按该岗位的提示与工具执行。
+// 选择存 localStorage——重启客户端后用户不必再选；切回「默认」就回到智研助手。
+const EXPERT_PACK_STORAGE_KEY = 'oem_expert_pack_v1';
+const expertPacks = ref([]);
+const selectedExpertId = ref(localStorage.getItem(EXPERT_PACK_STORAGE_KEY) || BUILTIN_MAIN_ASSISTANT_ID);
+const expertOptions = computed(() => [
+    { value: BUILTIN_MAIN_ASSISTANT_ID, label: t('chat.expertPack.default') },
+    ...expertPacks.value.map((p) => ({ value: p.id, label: `${p.avatar || ''} ${p.name}`.trim() })),
+]);
+function onExpertChange(value) {
+    const id = typeof value === 'string' ? value : BUILTIN_MAIN_ASSISTANT_ID;
+    selectedExpertId.value = id || BUILTIN_MAIN_ASSISTANT_ID;
+    try {
+        if (selectedExpertId.value === BUILTIN_MAIN_ASSISTANT_ID) localStorage.removeItem(EXPERT_PACK_STORAGE_KEY);
+        else localStorage.setItem(EXPERT_PACK_STORAGE_KEY, selectedExpertId.value);
+    } catch { /* 隐私模式：只影响记住选择 */ }
+}
 const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAttachmentFiles, firstQuestionOrigin } = storeToRefs(usemenuStore);
 // Capture before the initial send consumes firstQuery; the child focuses after mounting.
 const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
@@ -1673,9 +1697,13 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     activitySessionId.value = String(session_id.value);
     isReplying.value = true;
     loading.value = true;
-    // 桌面版只有这一个助手，固定传常量 ID，不读 localStorage 里的历史选择——
-    // 那些值可能还指向已废弃的 builtin-quick-answer（RAG 管线，无写文件能力）。
-    const selectedAgentId = props.embeddedMode ? props.agentId : BUILTIN_MAIN_ASSISTANT_ID;
+    // 桌面版默认是智研助手；用户在顶部选了岗位专家包时改用该包的内置智能体 ID。
+    // 只认本次会话里加载出来的包（白名单校验），不直接用 localStorage 里的任意字符串——
+    // 历史值可能指向已废弃的 builtin-quick-answer（RAG 管线，无写文件能力）。
+    const pickedExpert = expertPacks.value.some((p) => p.id === selectedExpertId.value)
+        ? selectedExpertId.value
+        : BUILTIN_MAIN_ASSISTANT_ID;
+    const selectedAgentId = props.embeddedMode ? props.agentId : pickedExpert;
     const selectedAgentSourceTenantId = undefined;
 
     // Images are unified with the attachment pipeline: on the authenticated web
@@ -2045,6 +2073,13 @@ onBeforeMount(async () => {
 
 onMounted(async () => {
     window.addEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
+    if (!props.embeddedMode) {
+        // 失败静默：老后端没有这个端点时只有默认助手可选，不打扰用户。
+        expertPacks.value = await listExpertPacks();
+        if (!expertPacks.value.some((p) => p.id === selectedExpertId.value)) {
+            selectedExpertId.value = BUILTIN_MAIN_ASSISTANT_ID;
+        }
+    }
     messagesList.splice(0);
     steerQueue.value = [];
 
@@ -2233,6 +2268,16 @@ onBeforeRouteUpdate((to, from, next) => {
     box-sizing: border-box;
     border-bottom: 1px solid var(--td-component-stroke);
     background: var(--td-bg-color-container);
+}
+
+.chat-expert-select {
+    flex: 0 0 auto;
+    min-width: 148px;
+    max-width: 200px;
+}
+
+.chat-expert-select :deep(.t-select) {
+    font-size: 12px;
 }
 
 .sandbox-header-toggle {

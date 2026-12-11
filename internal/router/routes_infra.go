@@ -66,6 +66,19 @@ func RegisterSettingsBundleRoutes(
 	}
 }
 
+// 岗位专家包（v3.48）：只读列表，不受 FeatCutAgents 影响——对话页要靠它渲染
+// 「专家」下拉，裁掉智能体管理不等于裁掉「按岗位干活」。
+func RegisterExpertPackRoutes(
+	r *gin.RouterGroup,
+	h *handler.ExpertPackHandler,
+	g *rbacGuards,
+) {
+	packs := r.Group("/expert-packs")
+	{
+		packs.GET("", g.Viewer(), h.ListExpertPacks)
+	}
+}
+
 // Sandbox configs are workspace infrastructure that hold provider credentials.
 // Scoped API keys cannot safely receive partial authority over them yet because
 // mutation can strand remote sandboxes.
