@@ -705,6 +705,15 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
 	must(container.Provide(handler.NewKnowledgeEvalHandler))
+	must(container.Provide(func(
+		db *gorm.DB, ks interfaces.KnowledgeService,
+	) *service.DirSyncService {
+		return service.NewDirSyncService(db, ks)
+	}))
+	must(container.Provide(func(svc *service.DirSyncService) *handler.DirSyncHandler {
+		return handler.NewDirSyncHandler(svc)
+	}))
+	must(container.Invoke(startDirSync))
 	must(container.Provide(handler.NewFirstRunTelemetryHandler))
 	must(container.Provide(handler.NewChunkHandler))
 	must(container.Provide(handler.NewFAQHandler))
@@ -2258,6 +2267,18 @@ func startAgentPromptReaper(runs *service.SuspendedRunService, cleaner interface
 
 // startUserMachineGC reclaims empty user machines hourly. Every replica runs
 // the ticker; the Redis lock inside RunOnce lets one of them scan.
+// startDirSync 在进程启动时恢复目录同步：重新挂上 fsnotify 监听，并对每个
+// 已绑定目录跑一次启动扫描。扫描在后台跑，不阻塞启动。
+func startDirSync(svc *service.DirSyncService) {
+	if svc == nil {
+		return
+	}
+	if err := svc.Start(context.Background()); err != nil {
+		logger.Warnf(context.Background(), "[Container] dir sync unavailable: %v", err)
+	}
+	logger.Debugf(context.Background(), "[Container] dir sync started")
+}
+
 func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.ResourceCleaner) {
 	if gc == nil || cleaner == nil {
 		logger.Warnf(context.Background(), "[Container] user machine GC unavailable")

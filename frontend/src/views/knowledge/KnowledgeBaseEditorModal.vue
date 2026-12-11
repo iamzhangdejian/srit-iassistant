@@ -575,6 +575,9 @@
         <KnowledgeBaseActivitySettings :kb-id="activeKbId" :active="currentSection === 'activity'" />
       </div>
 
+      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'dirsync'" class="section">
+        <KBDirSync :kb-id="activeKbId" />
+      </div>
       <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'eval'" class="section">
         <KBQualityEval :kb-id="activeKbId" />
       </div>
@@ -674,6 +677,7 @@ import KBShareSettings from './settings/KBShareSettings.vue'
 import DataSourceSettings from './settings/DataSourceSettings.vue'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import KBQualityEval from './settings/KBQualityEval.vue'
+import KBDirSync from './settings/KBDirSync.vue'
 import ImagePipelineSettings from './ImagePipelineSettings.vue'
 import { useI18n } from 'vue-i18n'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
@@ -826,7 +830,7 @@ const DEFAULT_CHUNKING_PRESET = {
 
 // 这些分区的操作在点击时即时生效（共享 / 数据源 / 活动记录），不经过底部「保存」，
 // 因此底部只显示「关闭」并提示，避免用户以为需要再点保存或以为「取消」能撤销。
-const INSTANT_SECTIONS = new Set(['datasource', 'share', 'activity', 'eval'])
+const INSTANT_SECTIONS = new Set(['datasource', 'share', 'activity', 'eval', 'dirsync'])
 const isInstantSection = computed(() => INSTANT_SECTIONS.has(currentSection.value))
 
 const navItems = computed(() => {
@@ -857,6 +861,8 @@ const navItems = computed(() => {
   if (editorMode.value === 'edit' && activeKbId.value) {
     // 检索质量评测（v3.44）：FAQ 与文档库都走 HybridSearch，放在类型分支之外。
     items.push({ key: 'eval', icon: 'chart', label: t('knowledgeEditor.sidebar.eval') })
+    // 目录同步（v3.45）：绑定本机目录，改动自动入库。
+    items.push({ key: 'dirsync', icon: 'folder', label: t('knowledgeEditor.sidebar.dirsync') })
   }
   if (editorMode.value === 'edit' && activeKbId.value && !authStore.isLiteMode) {
     items.push({ key: 'share', icon: 'share', label: t('knowledgeEditor.sidebar.share') })
@@ -886,7 +892,7 @@ const navGroups = computed(() => {
     {
       key: 'data',
       label: t('knowledgeEditor.navGroups.data'),
-      items: pickItems(['storage', 'datasource']),
+      items: pickItems(['storage', 'datasource', 'dirsync']),
     },
     {
       key: 'integration',

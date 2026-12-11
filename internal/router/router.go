@@ -121,6 +121,7 @@ type RouterParams struct {
 	KnowledgeHandler             *handler.KnowledgeHandler
 	KnowledgeEvalHandler         *handler.KnowledgeEvalHandler
 	FirstRunTelemetryHandler     *handler.FirstRunTelemetryHandler
+	DirSyncHandler               *handler.DirSyncHandler
 	TenantHandler                *handler.TenantHandler
 	TenantService                interfaces.TenantService
 	TenantAPIKeyService          interfaces.TenantAPIKeyService
@@ -401,6 +402,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)
 		RegisterKnowledgeEvalRoutes(v1, params.KnowledgeEvalHandler, rbacGuards)
 		RegisterFirstRunRoutes(v1, params.FirstRunTelemetryHandler, rbacGuards)
+		RegisterDirSyncRoutes(v1, params.DirSyncHandler, rbacGuards)
 		// OEM: 知识图谱关闭
 		if !FeatCutGraph {
 			RegisterGraphSearchRoutes(v1, params.GraphSearchHandler, rbacGuards)

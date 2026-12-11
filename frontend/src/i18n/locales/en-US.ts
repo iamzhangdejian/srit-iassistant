@@ -3618,6 +3618,29 @@ export default {
     defaultLocaleBrowser: 'Browser / host default'
   },
   knowledgeEditor: {
+    dirsync: {
+      title: 'Directory sync',
+      desc: 'Bind a local folder and new or changed files are ingested automatically. Renaming a file does not create a duplicate, and deletions can be undone. Syncing only reads files — it never modifies or deletes your folder.',
+      pathPlaceholder: 'Absolute folder path, e.g. /Users/you/Documents/policies',
+      browse: 'Browse…',
+      bind: 'Bind and scan',
+      bound: 'Bound — scanning in the background',
+      bindFail: 'Could not bind the folder',
+      pickFail: 'Could not open the folder picker',
+      loadFail: 'Could not load synced folders',
+      empty: 'No folder bound yet. Once bound, new and changed documents flow into this knowledge base automatically.',
+      scanNow: 'Scan now',
+      scanDone: 'Scan finished',
+      scanFail: 'Scan failed',
+      unbind: 'Unbind',
+      unbound: 'Unbound — ingested documents are kept',
+      unbindFail: 'Could not unbind',
+      statusIdle: 'Idle',
+      statusScanning: 'Scanning',
+      statusError: 'Error',
+      neverScanned: 'Never scanned',
+      lastScan: 'Last scan: {files} files, +{added} new, {updated} updated, {deleted} deleted',
+    },
     eval: {
       title: 'Retrieval quality eval',
       desc: 'Verify that the knowledge base finds the right passages and ranks them high. Retrieval only, no generation call: results are reproducible, and it is obvious whether a miss came from recall or from the answer model.',
@@ -3809,6 +3832,7 @@ export default {
       share: 'Sharing',
       activity: 'Activity',
       eval: 'Retrieval eval',
+      dirsync: 'Directory sync',
     },
     errors: {
       vectorStoreBindingInvalid: 'The selected vector store cannot be used. Choose a different store or use the system default.',
