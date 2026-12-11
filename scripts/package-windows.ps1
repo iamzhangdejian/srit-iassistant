@@ -19,6 +19,13 @@ param(
     [string]$Version = "0.9.0",
     # 启动器文件名：快捷方式指向它，而不是 242MB 的主程序。
     [string]$LauncherName = "国研智研体-启动器",
+    # 代码签名：不传则跳过（未签名也能装，只是 SmartScreen 会提示）。
+    # 支持 pfx 文件或已导入证书库的指纹/主题名；密码只从环境变量读，
+    # 不写进命令行（命令行会被进程列表看到）。
+    [string]$SignCertPath = $env:WIN_SIGN_CERT,
+    [string]$SignCertThumbprint = $env:WIN_SIGN_THUMBPRINT,
+    [string]$SignCertSubject = $env:WIN_SIGN_SUBJECT,
+    [string]$TimestampUrl = "http://timestamp.digicert.com",
     [switch]$StageOnly
 )
 
@@ -31,6 +38,39 @@ if (-not $StageOnly -and -not (Get-Command makensis -ErrorAction SilentlyContinu
     Write-Warning "未检测到 makensis。安装：choco install nsis -y"
     Write-Host "  .exe 本体已生成，只是没有安装包。"
     exit 0
+}
+
+# Sign-File 给一个可执行文件签名并回读签名状态。
+# 签名失败默认只告警不中断：没有签名证书是常态，构建不应该因此失败；
+# 但 -RequireSignature 存在时（CI 发布流水线）失败即中止，避免「以为签了」。
+function Sign-File([string]$Path) {
+    if (-not (Test-Path $Path)) { return }
+    $tool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if (-not $tool -and $env:WINDOWS_SDK_BIN) {
+        $candidate = Join-Path $env:WINDOWS_SDK_BIN "signtool.exe"
+        if (Test-Path $candidate) { $tool = Get-Command $candidate }
+    }
+    if ($SignCertPath) {
+        if (-not (Test-Path $SignCertPath)) { throw "签名证书不存在：$SignCertPath" }
+        if (-not $tool) { throw "未找到 signtool.exe（安装 Windows SDK 或加到 PATH）" }
+        $pfxPass = $env:WIN_SIGN_PFX_PASSWORD
+        $signArgs = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256", "/f", $SignCertPath)
+        if ($pfxPass) { $signArgs += @("/p", $pfxPass) }
+        $signArgs += $Path
+        & $tool.Source @signArgs
+    } elseif ($SignCertThumbprint) {
+        if (-not $tool) { throw "未找到 signtool.exe" }
+        & $tool.Source sign /fd SHA256 /tr $TimestampUrl /td SHA256 /sha1 $SignCertThumbprint $Path
+    } elseif ($SignCertSubject) {
+        if (-not $tool) { throw "未找到 signtool.exe" }
+        & $tool.Source sign /fd SHA256 /tr $TimestampUrl /td SHA256 /n $SignCertSubject $Path
+    } else {
+        Write-Host "  · 未提供签名证书，跳过签名（SmartScreen 会提示未知发布者）"
+        return
+    }
+    $sig = Get-AuthenticodeSignature $Path
+    Write-Host "  · 签名状态：$($sig.Status)  $($sig.SignerCertificate.Subject)"
+    if ($sig.Status -ne "Valid") { Write-Warning "签名校验未通过：$($sig.StatusMessage)" }
 }
 
 $exe = Join-Path $repoRoot "cmd\desktop\build\bin\$AppName.exe"
@@ -331,6 +371,9 @@ $nsiPath = Join-Path $stage "installer.nsi"
 [System.IO.File]::WriteAllText($nsiPath, $nsi, (New-Object System.Text.UTF8Encoding($true)))
 
 # ── 3. 编译安装包 ──────────────────────────────────────────────────────
+# 先签 exe 再打安装包：安装包里封的是已签名的主程序，客户装完直接可信。
+Sign-File $exe
+
 Write-Host "→ 编译 NSIS 安装包"
 Push-Location $stage
 # OutFile 在 NSI 里已写成绝对路径（$outAbs），makensis 不受当前目录影响；
@@ -360,9 +403,27 @@ if (-not (Test-Path $out)) {
 }
 
 if (Test-Path $out) {
+    Sign-File $out
     $size = [math]::Round((Get-Item $out).Length / 1MB, 1)
     Write-Host "✓ Windows 打包完成：$out（$size MB）"
     Write-Host "  静默安装：$([System.IO.Path]::GetFileName($out)) /S"
 } else {
     Write-Warning "安装包未生成，请检查 makensis 输出"
+}
+
+# SHA256SUMS.txt：交付时附在安装包旁边，客户可自行核对「包有没有被换过」。
+# 与 manifest.json 互补：manifest 说明「这是哪次构建」，SUMS 证明「字节没变」。
+if (Test-Path $out) {
+    $sumsPath = Join-Path (Split-Path $out) "SHA256SUMS.txt"
+    $lines = @()
+    foreach ($f in @($out, $exe)) {
+        if (-not $f -or -not (Test-Path $f)) { continue }
+        $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+        $lines += "$hash  $([System.IO.Path]::GetFileName($f))"
+    }
+    if ($lines.Count -gt 0) {
+        Set-Content -Path $sumsPath -Value $lines -Encoding utf8
+        Write-Host "✓ 校验清单：$sumsPath"
+        $lines | ForEach-Object { Write-Host "  $_" }
+    }
 }

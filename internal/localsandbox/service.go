@@ -54,7 +54,7 @@ func NewService(
 		resolver: resolver,
 		builder:  builder,
 		modes:    modes,
-		shell:    []string{"/bin/bash", "--noprofile", "--norc", "-c"},
+		shell:    shellArgv(),
 		roots:    newRootLocks(),
 		sessions: newSessionStates(),
 	}
