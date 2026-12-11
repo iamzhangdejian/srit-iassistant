@@ -63,6 +63,7 @@ type DirSyncService struct {
 const (
 	dirSyncChannel      = "dirsync"
 	dirSyncMaxFileSize  = 200 << 20 // 200 MiB：超过的文件跳过并记 warning
+	dirSyncMaxFiles     = 20000     // 单次扫描最多处理的文件数：超过即停止并提示（而不是静默截断）
 	dirSyncScanInterval = 10 * time.Minute
 	dirSyncDebounce     = 2 * time.Second
 )
@@ -76,6 +77,8 @@ var dirSyncSkippedDirs = map[string]bool{
 }
 
 // dirSyncAllowedExt 是允许入库的扩展名（不区分大小写）。
+var errDirSyncTooMany = errors.New("目录内文件过多：单次最多处理 20000 个，请拆分成子目录后再绑定")
+
 var dirSyncAllowedExt = map[string]bool{
 	".pdf": true, ".doc": true, ".docx": true, ".txt": true, ".md": true,
 	".markdown": true, ".xls": true, ".xlsx": true, ".csv": true,
@@ -319,8 +322,14 @@ func (s *DirSyncService) reconcile(ctx context.Context, dir *types.KBSyncDir) (s
 			}
 			return nil
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil // 不跟符号链接，免得绕进制服外或成环
+		}
 		if !dirSyncAllowedExt[strings.ToLower(filepath.Ext(path))] || info.Size() > dirSyncMaxFileSize {
 			return nil
+		}
+		if len(files) >= dirSyncMaxFiles {
+			return errDirSyncTooMany
 		}
 		rel, err := filepath.Rel(dir.Path, path)
 		if err != nil {
