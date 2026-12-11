@@ -168,13 +168,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { createModel, debugModel, discoverModels, updateModel } from '@/api/model'
 import { createKnowledgeBase, uploadKnowledgeFile } from '@/api/knowledge-base'
 import { markFirstRunDone } from '@/router/firstRunGate'
+import { trackFirstRun } from '@/utils/firstRunTelemetry'
 import { useProjectStore } from '@/stores/project'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -253,6 +254,7 @@ async function testConnection() {
     })
     discoveredIds.value = (result.models || []).map((m) => m.id)
     testOk.value = true
+    trackFirstRun('wizard_provider_tested', 'model', provider.value)
     testMessage.value = t('firstRun.testOk', { count: discoveredIds.value.length })
     if (!chatModel.value) chatModel.value = chatOptions.value[0]?.value || ''
     if (!embedModel.value) embedModel.value = embedOptions.value[0]?.value || ''
@@ -394,6 +396,7 @@ async function buildSample() {
     kbReady.value = true
     sampleOk.value = true
     sampleMessage.value = t('firstRun.sampleReady')
+    trackFirstRun('wizard_sample_kb_created', 'workspace', 'sample-doc')
   } catch (err: any) {
     sampleOk.value = false
     sampleMessage.value = err?.message || t('firstRun.createKbFail')
@@ -408,11 +411,13 @@ async function buildSample() {
 const question = ref('')
 
 function skip() {
+  trackFirstRun('wizard_skipped', stepLabels.value[step.value] || '')
   markFirstRunDone()
   router.replace('/platform/creatChat')
 }
 
 function startChat() {
+  trackFirstRun('wizard_finished', 'ask')
   markFirstRunDone()
   // 选中示例知识库后再进入对话页：createNewSession 读的就是这份选择。
   settingsStore.settings.selectedKnowledgeBases = kbId.value ? [kbId.value] : []
@@ -427,6 +432,15 @@ function startChat() {
 }
 
 question.value = t('firstRun.askQuestionDefault')
+
+onMounted(() => {
+  trackFirstRun('wizard_started', 'model')
+})
+
+// 每次切屏记一次「看到了哪一屏」；配上 step_drops 就能看出卡点。
+watch(step, (value) => {
+  trackFirstRun('wizard_step_viewed', stepLabels.value[value] || String(value))
+})
 </script>
 
 <style scoped lang="less">

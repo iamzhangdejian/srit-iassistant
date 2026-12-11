@@ -105,6 +105,7 @@ import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
+import { trackFirstRun } from '@/utils/firstRunTelemetry'
 import KnowledgeBaseEditorModal from '@/views/knowledge/KnowledgeBaseEditorModal.vue';
 import { useKnowledgeBaseCreationNavigation } from '@/hooks/useKnowledgeBaseCreationNavigation';
 
@@ -386,6 +387,7 @@ async function createNewSession(value: string, modelId: string, mentionedItems: 
         (sessionPayload as any).project_id = activeProjectId.value;
         const res = await createSessions(sessionPayload);
         if (res.data && res.data.id) {
+            reportFirstQuestionOnce();
             await navigateToSession(res.data.id, value, modelId, mentionedItems, imageFiles, attachmentFiles, options);
         } else {
             console.error('[createChat] Failed to create session');
@@ -394,6 +396,19 @@ async function createNewSession(value: string, modelId: string, mentionedItems: 
     } catch (error) {
         console.error('[createChat] Create session error:', error);
         MessagePlugin.error(t('createChat.messages.createError'));
+    }
+}
+
+// 首答埋点：每台机器只记第一次成功建会话的那一下——「问出了第一句」。
+// 之后所有会话都算复购行为，不该再抬高首答时长。
+const FIRST_QUESTION_KEY = 'oem_first_question_sent_v1';
+function reportFirstQuestionOnce() {
+    try {
+        if (localStorage.getItem(FIRST_QUESTION_KEY) === '1') return;
+        localStorage.setItem(FIRST_QUESTION_KEY, '1');
+        trackFirstRun('first_question_sent', 'ask');
+    } catch {
+        // 隐私模式写不进去就忽略，不值得为埋点打断对话。
     }
 }
 
