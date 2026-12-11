@@ -166,6 +166,11 @@
           <SandboxSettings />
         </div>
 
+        <!-- 集中配置包（v3.47）：导出/导入模型与运维设置 -->
+        <div v-if="currentSection === 'bundle'" class="section">
+          <SettingsConfigBundle />
+        </div>
+
         <!-- 关于：授权状态 + 本机标识 + 软件版本合并成一页（v2.9） -->
         <div v-if="currentSection === 'about'" class="section">
           <AboutSettings />
@@ -249,6 +254,7 @@ import StorageBackendSettings from './StorageBackendSettings.vue'
 import SandboxSettings from './SandboxSettings.vue'
 import AboutSettings from './AboutSettings.vue'
 import NetworkAccessSettings from './NetworkAccessSettings.vue'
+import SettingsConfigBundle from './SettingsConfigBundle.vue'
 import TenantInfo from './TenantInfo.vue'
 import TenantMembers from './TenantMembers.vue'
 import {
@@ -394,6 +400,8 @@ const OEM_SETTINGS_SECTIONS = new Set([
   'network',
   // 关于：授权状态、本机标识、软件版本与续期入口合并成一页。
   'about',
+  // 集中配置包（v3.47）：一次配好，导入到其余机器。
+  'bundle',
 ])
 
 const navItems = computed(() => {
@@ -419,6 +427,8 @@ const navItems = computed(() => {
     { key: 'storage', icon: 'cloud', label: t('settings.storageEngine') },
     // 网络访问白名单（v3.27）：内网/本机模型网关被 SSRF 拦下时的放行入口。
     { key: 'network', icon: 'secured', label: t('settings.networkAccess.title') },
+    // 配置包（v3.47）：与「关于」同属交付/运维动作。
+    { key: 'bundle', icon: 'upload', label: t('settings.configBundle.title') },
 
     { key: 'sandbox', icon: 'code', label: t('settings.sandbox.title') },
     // 关于：授权信息与版本信息合并（v2.9），桌面发行版专有。
@@ -472,7 +482,7 @@ const navGroups = computed<NavGroup[]>(() => {
       // v2.9：授权与版本合并成「关于」。v3.22 起「系统设置」(system-global)
       // 已从白名单移除，这里保留 key 只为将来放开时不必改分组定义——
       // pickItems 取不到就会自动过滤掉。
-      items: pickItems(['about', 'system-global']),
+      items: pickItems(['bundle', 'about', 'system-global']),
     },
   ].filter((group) => group.items.length > 0)
 })

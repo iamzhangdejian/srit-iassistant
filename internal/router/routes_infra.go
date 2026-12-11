@@ -50,6 +50,22 @@ func RegisterModelRoutes(
 	}
 }
 
+// SettingsBundleRoutes 暴露配置包导出/导入。两端都是 Admin+：
+// 带密钥导出等于交出可用凭据，导入会改本机模型与运维设置。
+// 注意：该组不复用 apiKeyGroup 的「模型完全访问」守卫——配置包会同时
+// 影响模型与系统设置，按系统设置的权限口径（Admin+）控制更合适。
+func RegisterSettingsBundleRoutes(
+	r *gin.RouterGroup,
+	h *handler.SettingsBundleHandler,
+	g *rbacGuards,
+) {
+	bundle := r.Group("/settings-bundle")
+	{
+		bundle.POST("/export", g.Admin(), h.ExportBundle)
+		bundle.POST("/import", g.Admin(), h.ImportBundle)
+	}
+}
+
 // Sandbox configs are workspace infrastructure that hold provider credentials.
 // Scoped API keys cannot safely receive partial authority over them yet because
 // mutation can strand remote sandboxes.
