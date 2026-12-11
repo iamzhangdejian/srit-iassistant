@@ -56,6 +56,12 @@ const (
 	// message text. HTTP semantics are identical to a bad request.
 	ErrImportPrerequisiteMissing ErrorCode = 2400
 
+	// License limit errors (2500-2599).
+	// 与「功能位没买」不同：功能位由网关在请求到达处理器之前拦掉（403），
+	// 数量上限只有在创建资源时才知道当前用量，所以由业务层返回 400。
+	// 专用 code 让前端能就地提示「已达上限」，而不是弹一个通用错误。
+	ErrKnowledgeBaseLimitReached ErrorCode = 2500
+
 	// Add more error codes here
 )
 
@@ -105,6 +111,18 @@ func NewImportPrerequisiteError(message string) *AppError {
 func NewModelInUseError(message string, details any) *AppError {
 	return &AppError{
 		Code:     ErrModelInUse,
+		Message:  message,
+		Details:  details,
+		HTTPCode: http.StatusBadRequest,
+	}
+}
+
+// NewKnowledgeBaseLimitError creates the typed HTTP 400 returned when the
+// license's knowledge-base quota is already exhausted. The message is
+// user-facing Chinese because the desktop client shows it verbatim.
+func NewKnowledgeBaseLimitError(message string, details any) *AppError {
+	return &AppError{
+		Code:     ErrKnowledgeBaseLimitReached,
 		Message:  message,
 		Details:  details,
 		HTTPCode: http.StatusBadRequest,

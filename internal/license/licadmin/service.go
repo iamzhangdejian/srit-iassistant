@@ -24,6 +24,12 @@ type IssueRequest struct {
 	Org string
 	// Features 是功能位图，为空表示全开。
 	Features []license.Feature
+	// MaxKB 是知识库数量上限，0 表示不限。
+	//
+	// 与功能位共用一张码：功能位回答「能不能用」，它回答「能用多少」。
+	// 席位（Seat）不在这里开放——桌面端是单机单用户产品，签出多席位
+	// 只会制造一张和产品能力对不上的码。
+	MaxKB int
 	// Serial 可指定序列号；留空自动生成。
 	Serial string
 	// Note 是备注。
@@ -138,6 +144,9 @@ func (s *Service) Issue(req IssueRequest) (IssueResult, error) {
 	if req.Days < 0 {
 		return IssueResult{}, errors.New("有效天数不能为负")
 	}
+	if req.MaxKB < 0 {
+		return IssueResult{}, errors.New("知识库上限不能为负（0 表示不限）")
+	}
 	features, err := resolveFeatures(req.Features)
 	if err != nil {
 		return IssueResult{}, err
@@ -181,6 +190,9 @@ func (s *Service) Issue(req IssueRequest) (IssueResult, error) {
 		// 「码是谁签的 / 本机认谁」，不用再靠人工比对公钥文件。
 		KID: license.KeyID(s.publicKey),
 		RST: req.Reset,
+		// 只写 KB，不写 Seat：席位在单机产品里没有可执行语义，写进码
+		// 只会让合同口径与客户端行为对不上。
+		Lim: license.Limits{KB: req.MaxKB},
 	}
 	code, err := license.Encode(payload, s.privateKey)
 	if err != nil {
@@ -207,6 +219,7 @@ func (s *Service) Issue(req IssueRequest) (IssueResult, error) {
 		Note:        strings.TrimSpace(req.Note),
 		ParentID:    req.ParentID,
 		KeyID:       payload.KID,
+		MaxKB:       req.MaxKB,
 	})
 	if err != nil {
 		return IssueResult{}, err
@@ -266,6 +279,7 @@ func (s *Service) Renew(id int64, req RenewRequest) (IssueResult, error) {
 		User:      old.User,
 		Org:       old.Org,
 		Features:  old.Features,
+		MaxKB:     old.MaxKB,
 		Note:      note,
 	})
 	if err != nil {

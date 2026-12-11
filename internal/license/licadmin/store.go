@@ -71,6 +71,8 @@ type Entry struct {
 	Org string `json:"org,omitempty"`
 	// Features 是功能位图。
 	Features []license.Feature `json:"features"`
+	// MaxKB 是知识库数量上限（0 表示不限），续期时原样带到新码上。
+	MaxKB int `json:"max_kb,omitempty"`
 	// IssuedAt 是签发时间（Unix 秒）。
 	IssuedAt int64 `json:"issued_at"`
 	// ExpiresAt 是到期时间（Unix 秒），0 表示永久。

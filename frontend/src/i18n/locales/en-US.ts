@@ -3412,6 +3412,7 @@ export default {
       deleted: 'Knowledge base deleted',
       deleteFailed: 'Failed to delete knowledge base',
       duplicateSuccess: 'Knowledge base duplicate created (content not included)',
+      readonlyCreateBlocked: 'License expired (read-only): creating knowledge bases is disabled. Renew to continue; existing bases stay readable.',
       duplicateFailed: 'Failed to create knowledge base duplicate'
     },
     detail: {

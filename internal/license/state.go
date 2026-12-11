@@ -98,6 +98,20 @@ type Evaluation struct {
 // 「产生新内容」的能力，在只读期关闭。
 var readOnlyFeatures = []Feature{FeatureKB, FeatureChat}
 
+// ReadOnlyAllows 判断某个功能位在「过期只读」状态下是否仍然可用。
+//
+// 它是「只读期还剩什么」的唯一定义：Evaluation.Features 与授权闸门都
+// 必须走这里，否则会出现「状态页说 OCR 关了、实际请求照样放行」的
+// 自相矛盾（v3.42 之前 gate 只关 office，OCR 就是这么漏掉的）。
+func ReadOnlyAllows(f Feature) bool {
+	for _, allowed := range readOnlyFeatures {
+		if allowed == f {
+			return true
+		}
+	}
+	return false
+}
+
 // Evaluate 根据已保存的记录与当前机器，判定授权状态。
 //
 //	record   本地保存的记录，nil 或 Code 为空表示从未导入

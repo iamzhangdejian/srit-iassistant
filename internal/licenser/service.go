@@ -7,14 +7,17 @@
 package licenser
 
 import (
+	"context"
 	stderrors "errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/license"
+	"github.com/Tencent/WeKnora/internal/logger"
 )
 
 // Service 是授权服务：包装 license.Store，并缓存最近一次的判定结果。
@@ -206,6 +209,14 @@ func (s *Service) Apply(code string) (license.Evaluation, error) {
 	// 水位被清空是一次降低防护强度的动作，必须留档：事后要能回答
 	// 「这台机器为什么突然能导一张更早到期的码」。
 	auditHorizonReset(s.auditor, outcome, ev, code)
+	// 席位是保留字段：桌面端没有可执行的席位语义，大于 1 的声明只说明
+	// 合同口径与产品形态不一致。告警而不拒绝：拒绝会把一张功能完好的码
+	// 变成废码，用户只能再找运维重签一轮，代价远大于收益。
+	if ev.Payload != nil && ev.Payload.Lim.Seat > 1 {
+		logger.Warnf(context.Background(),
+			"[license] 授权码声明 %d 席，桌面端按单机 1 席执行（席位约束靠合同，不靠离线码）",
+			ev.Payload.Lim.Seat)
+	}
 	// 导入成功本身就是一次跃迁（比如 missing -> valid），
 	// 需要触发回调，否则前端与日志都感知不到「刚激活」这件事。
 	if s.onStateChange != nil && prev.State != ev.State {
@@ -362,6 +373,15 @@ const (
 // 保证三处判定逻辑永远一致——这是第一期方案里最强调的一点，
 // 因为「只挂登录、漏了免密建号」正是最容易出的绕过。
 func (s *Service) Gate(path string) GateDecision {
+	return s.GateFor("", path)
+}
+
+// GateFor 是 Gate 的带方法版本。
+//
+// 只读期要区分「同一个路径上的读与写」：POST /knowledge-bases 是新建库，
+// POST /knowledge-bases/:id/hybrid-search 是检索，两者路径前缀相同、
+// 语义相反。只看路径无法判断，所以把 method 交给调用方传进来。
+func (s *Service) GateFor(method, path string) GateDecision {
 	if !s.Enabled() {
 		return GateDecision{Allowed: true}
 	}
@@ -388,17 +408,27 @@ func (s *Service) Gate(path string) GateDecision {
 		return GateDecision{Allowed: true}
 
 	case license.StateReadOnly:
-		// 过期降级：只关掉「生成类」能力，其余全部放行。
+		// 过期降级：只保留「读」，任何产生新内容的能力都关掉。
 		//
-		// 这里用负面清单而不是只读白名单：白名单要枚举几十个接口，
-		// 漏一个就让老用户突然打不开自己的资料；而生成类接口就那么
-		// 几组，漏一个的后果只是过期后某个功能仍可用，代价小得多。
-		if feature, ok := RequiredFeature(path); ok && feature == license.FeatureOffice {
+		// 「剩下什么」由 license.ReadOnlyAllows 唯一定义：这里再维护一份
+		// 清单，迟早与状态页显示的功能对不上——v3.42 之前这里只关了
+		// office，OCR 就在只读期继续解析新扫描件，属于漏拦。
+		if feature, ok := RequiredFeature(path); ok && !license.ReadOnlyAllows(feature) {
 			return GateDecision{
 				Allowed: false,
 				Status:  403,
 				Code:    CodeLicenseExpired,
-				Message: "授权已过期，文档生成功能已停用，续期后可恢复。已有资料仍可查看。",
+				Message: "授权已过期，" + FeatureLabel(feature) + "功能已停用，续期后可恢复。已有资料仍可查看。",
+			}
+		}
+		// 新建知识库是「新增内容」的核心动作，但它在 KB 功能位之下，
+		// 不能整组关掉（那会连带把检索也关掉），只能按方法精确拦。
+		if IsKnowledgeBaseCreation(method, path) {
+			return GateDecision{
+				Allowed: false,
+				Status:  403,
+				Code:    CodeLicenseExpired,
+				Message: "授权已过期，不能新建知识库。已有知识库仍可检索与问答，续期后可恢复。",
 			}
 		}
 		return GateDecision{Allowed: true}
@@ -412,6 +442,22 @@ func (s *Service) Gate(path string) GateDecision {
 			Message: describeBlock(ev),
 		}
 	}
+}
+
+// IsKnowledgeBaseCreation 判断这个请求是不是「新建知识库」。
+//
+// 覆盖三种入口：直接新建、复制、克隆。三者都会在库里多出一行，按数量
+// 卖的授权必须把它们算在一起，否则复制一份就等于免费扩容。
+func IsKnowledgeBaseCreation(method, path string) bool {
+	if method != http.MethodPost {
+		// 留空方法时（调用方只关心功能位）不做判断：宁可少拦，也不要把
+		// 检索类 POST 误伤成写操作。
+		return false
+	}
+	if path == "/api/v1/knowledge-bases" {
+		return true
+	}
+	return strings.HasSuffix(path, "/copy") || strings.HasSuffix(path, "/duplicate")
 }
 
 // describeBlock 生成「无授权」时的提示语，尽量带上可操作的信息。
@@ -444,6 +490,20 @@ func (s *Service) HasFeature(f license.Feature) bool {
 		return true
 	}
 	return s.Status().HasFeature(f)
+}
+
+// MaxKnowledgeBases 返回当前授权的知识库数量上限，0 表示不限。
+//
+// 供日志与诊断使用；真正的拦截在知识库创建服务里，那里才数得清用量。
+func (s *Service) MaxKnowledgeBases() int {
+	if s == nil || !s.Enabled() {
+		return 0
+	}
+	ev := s.Status()
+	if ev.Payload == nil {
+		return 0
+	}
+	return ev.Payload.Lim.MaxKnowledgeBases()
 }
 
 // AllowSessionIssue 判断当前是否允许签发登录令牌。

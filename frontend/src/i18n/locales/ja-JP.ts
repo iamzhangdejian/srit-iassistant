@@ -5786,6 +5786,7 @@ export default {
       deleted: 'ナレッジベースを削除しました',
       deleteFailed: 'ナレッジベースの削除に失敗しました',
       duplicateSuccess: 'ナレッジベースの複製を作成しました（内容は含まれません）',
+      readonlyCreateBlocked: 'ライセンス期限切れ（読み取り専用）のため、ナレッジベースを新規作成できません。更新後に再試行してください。既存のベースは閲覧・検索できます。',
       duplicateFailed: 'ナレッジベースの複製の作成に失敗しました'
     },
     sections: {

@@ -5786,6 +5786,7 @@ export default {
       deleted: '已刪除',
       deleteFailed: '刪除失敗',
       duplicateSuccess: '知識庫副本已建立（不包含知識內容）',
+      readonlyCreateBlocked: '授權已過期（唯讀）：無法新建知識庫，請續期後再試。既有知識庫仍可檢視與檢索。',
       duplicateFailed: '建立知識庫副本失敗'
     },
     sections: {

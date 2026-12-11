@@ -175,7 +175,7 @@ const STATE_LABELS: Record<string, string> = {
 const STATE_DESCRIPTIONS: Record<string, string> = {
   valid: '授权有效，全部已开通功能可用。',
   grace: '已到期但仍在 7 天宽限期内，功能正常，建议尽快续期。',
-  readonly: '已过期，转为只读：历史资料可查看，文档生成等写操作已停用。',
+  readonly: '已过期，转为只读：历史资料与检索可继续使用；新建知识库、OCR 解析、文档与技能等写操作已停用。',
   missing: '尚未导入授权码，业务接口会被拒绝。',
   invalid: '授权码未通过校验（机器不符、签名错误或系统时间异常）。',
 }

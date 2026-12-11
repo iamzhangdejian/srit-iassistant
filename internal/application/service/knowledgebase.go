@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/datasource"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/license"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -142,6 +143,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	}
 	kb.CreatedAt = time.Now()
 	kb.TenantID = types.MustTenantIDFromContext(ctx)
+	if err := s.enforceKnowledgeBaseQuota(ctx, kb.TenantID); err != nil {
+		return nil, err
+	}
 	kb.UpdatedAt = time.Now()
 	// Record the creator so RBAC's RequireOwnershipOrRole can let
 	// Contributors edit their own KBs without granting them tenant-wide
@@ -781,7 +785,7 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			// answering with vectors it still owns, and surface the failure
 			// instead of pretending the switch worked.
 			logger.ErrorWithFields(ctx, err, map[string]interface{}{
-				"knowledge_base_id": kb.ID,
+				"knowledge_base_id":      kb.ID,
 				"old_embedding_model_id": pendingInvalidation.oldModelID,
 			})
 			kb.EmbeddingModelID = pendingInvalidation.oldModelID
@@ -794,7 +798,7 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		}
 		recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBUpdated,
 			"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
-				"embedding_model_id":      kb.EmbeddingModelID,
+				"embedding_model_id":       kb.EmbeddingModelID,
 				"previous_embedding_model": pendingInvalidation.oldModelID,
 				"index_invalidated":        true,
 			})
@@ -959,10 +963,10 @@ func (s *knowledgeBaseService) invalidateIndexAfterEmbeddingChange(
 			continue
 		}
 		values := map[string]interface{}{
-			"parse_status":        types.ParseStatusUnparsed,
-			"embedding_model_id":  kb.EmbeddingModelID,
-			"processed_at":        nil,
-			"error_message": "",
+			"parse_status":       types.ParseStatusUnparsed,
+			"embedding_model_id": kb.EmbeddingModelID,
+			"processed_at":       nil,
+			"error_message":      "",
 		}
 		if updErr := s.kgRepo.UpdateKnowledgeColumns(ctx, k.ID, values); updErr != nil {
 			errs = append(errs, fmt.Errorf("mark %s unparsed: %w", k.ID, updErr))
@@ -1835,4 +1839,34 @@ func cloneKnowledgeBaseConfiguration(sourceKB *types.KnowledgeBase) (*types.Know
 		return nil, err
 	}
 	return &targetKB, nil
+}
+
+// enforceKnowledgeBaseQuota 在创建前检查授权里的知识库数量上限。
+//
+// 放在 service 层而不是路由层，是因为只有这里既知道租户、又能看到真实
+// 用量；列表查询天然排除软删除的库，所以「删掉再建」不会白占配额。
+// 上限来自授权闸门塞进 context 的 Limits：未启用授权时没有这个值，
+// 行为与改造前完全一致（不限）。
+func (s *knowledgeBaseService) enforceKnowledgeBaseQuota(
+	ctx context.Context,
+	tenantID uint64,
+) error {
+	lim, ok := license.LimitsFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	max := lim.MaxKnowledgeBases()
+	if max <= 0 {
+		return nil
+	}
+	existing, err := s.repo.ListKnowledgeBasesByTenantID(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if len(existing) < max {
+		return nil
+	}
+	return apperrors.NewKnowledgeBaseLimitError(
+		fmt.Sprintf("当前授权最多允许创建 %d 个知识库，已达上限；如需扩容请联系发码方", max), nil).
+		WithDetails(map[string]any{"limit": max, "current": len(existing)})
 }

@@ -53,6 +53,9 @@ const toneClass = computed(() => `is-${state.value}`)
 
 const tooltip = computed(() => {
   const parts = ['授权状态与续期', stateLabel.value, remainingLabel.value].filter(Boolean)
+  // 只读状态下把「停了什么」写进提示：否则用户建库被拒时只能看到一个
+  // 403，不知道是过期降级而不是权限问题。
+  if (state.value === 'readonly') parts.push('新建知识库与 OCR 已停用，续期后自动恢复')
   return parts.join(' · ')
 })
 

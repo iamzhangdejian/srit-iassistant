@@ -186,6 +186,7 @@ func runSign(args []string) int {
 	featArg := fs.String("feat", "kb,chat,ocr,office", "功能位图，可选 kb,chat,ocr,office")
 	sn := fs.String("sn", "", "授权序列号，留空自动生成")
 	rst := fs.Bool("rst", false, "签发复位码：客户端导入时丢弃历史到期水位（仅在帮客户解死锁时使用）")
+	maxKB := fs.Int("max-kb", 0, "知识库数量上限，0 表示不限")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -234,6 +235,7 @@ func runSign(args []string) int {
 		User: *user,
 		KID:  license.KeyID(priv.Public().(ed25519.PublicKey)),
 		RST:  *rst,
+		Lim:  license.Limits{KB: *maxKB},
 	}
 	code, err := license.Encode(payload, priv)
 	if err != nil {

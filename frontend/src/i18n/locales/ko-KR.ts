@@ -5786,6 +5786,7 @@ export default {
       deleted: '삭제됨',
       deleteFailed: '삭제 실패',
       duplicateSuccess: '지식베이스 복제본이 생성되었습니다(콘텐츠 제외)',
+      readonlyCreateBlocked: '라이선스가 만료되어 읽기 전용입니다. 지식베이스를 새로 만들 수 없습니다. 갱신 후 다시 시도하세요. 기존 베이스는 계속 조회·검색할 수 있습니다.',
       duplicateFailed: '지식베이스 복제본 생성 실패'
     },
     sections: {

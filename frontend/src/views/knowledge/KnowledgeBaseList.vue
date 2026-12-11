@@ -715,6 +715,7 @@ import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { onMounted, onUnmounted, ref, computed, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
+import { useLicense } from '@/composables/useLicense'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
@@ -1514,7 +1515,15 @@ const goSettings = (id: string) => {
 }
 
 // 创建知识库
+const license = useLicense()
+
 const handleCreateKnowledgeBase = () => {
+  // 过期降级为只读时，后端会按 lim/只读规则拒绝创建；这里提前拦一次，
+  // 让用户在点按钮的瞬间就知道原因，而不是填完向导吃一个 403。
+  if (license.state.value === 'readonly') {
+    MessagePlugin.warning(t('knowledgeList.messages.readonlyCreateBlocked'))
+    return
+  }
   markContextualGuideDone('kbList')
   // 无模型时仍打开创建向导，并定位到模型配置页；用户可在向导内添加模型，无需先跳转系统设置
   const initialSection =

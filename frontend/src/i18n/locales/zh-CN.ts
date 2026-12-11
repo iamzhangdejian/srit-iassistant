@@ -5786,6 +5786,7 @@ export default {
       deleted: '已删除',
       deleteFailed: '删除失败',
       duplicateSuccess: '知识库副本已创建（不包含知识内容）',
+      readonlyCreateBlocked: '授权已过期（只读）：无法新建知识库，请续期后再试。已有知识库仍可查看与检索。',
       duplicateFailed: '创建知识库副本失败'
     },
     sections: {

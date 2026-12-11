@@ -58,9 +58,12 @@
     for (var i = 0; i < FEATURES.length; i++) if (FEATURES[i].key === k) return FEATURES[i].label;
     return k;
   }
-  function featureText(list) {
-    if (!list || !list.length) return "全部";
-    return list.map(featureLabel).join(" · ");
+  function featureText(list, maxKB) {
+    var base = (!list || !list.length) ? "全部" : list.map(featureLabel).join(" · ");
+    // 数量上限与功能位一起显示：只看「知识库 · 对话」无法区分
+    // 是不限库还是 5 个库，这正是旧台账在合同核对时说不清的地方。
+    if (maxKB) base += "，≤" + maxKB + " 库";
+    return base;
   }
 
   function toast(msg) {
@@ -873,7 +876,7 @@
         return '<tr data-id="' + e.id + '">' +
           '<td class="mono">' + esc(e.serial) + "</td>" +
           "<td>" + esc(e.user || "—") + '<div class="muted">' + esc(e.org || "—") + "</div></td>" +
-          '<td class="muted nowrap">' + esc(featureText(e.features)) + "</td>" +
+          '<td class="muted nowrap">' + esc(featureText(e.features, e.max_kb)) + "</td>" +
           '<td class="mono muted" title="' + esc(e.fingerprint) + '">' + esc(shortFp(e.fingerprint)) + "</td>" +
           '<td class="nowrap">' + esc(fmtDay(e.expires_at)) + "</td>" +
           "<td>" + statusPill(e) + "</td>" +
@@ -938,7 +941,7 @@
           "<dt>状态</dt><dd>" + statusPill(e) + "</dd>" +
           "<dt>使用人</dt><dd>" + esc(e.user || "—") + "</dd>" +
           "<dt>单位</dt><dd>" + esc(e.org || "—") + "</dd>" +
-          "<dt>功能</dt><dd>" + esc(featureText(e.features)) + "</dd>" +
+          "<dt>功能</dt><dd>" + esc(featureText(e.features, e.max_kb)) + "</dd>" +
           "<dt>签发</dt><dd>" + esc(fmtTime(e.issued_at)) + "</dd>" +
           "<dt>到期</dt><dd>" + esc(fmtTime(e.expires_at)) + "</dd>" +
           "<dt>机器指纹</dt><dd class=\"mono\">" + esc(e.fingerprint || "—") + "</dd>" +
@@ -1087,7 +1090,11 @@
       '<div class="row"><div class="field grow"><label for="f-org" id="lbl-org">单位</label>' +
       '<input type="text" id="f-org" placeholder="某某研究院"></div>' +
       '<div class="field grow"><label for="f-days" id="lbl-days">有效天数（0 = 永久）</label>' +
-      '<input type="number" id="f-days" value="365" min="0" step="1"></div></div>' +
+      '<input type="number" id="f-days" value="365" min="0" step="1"></div>' +
+      '<div class="field grow"><label for="f-maxkb">知识库上限（0 = 不限）</label>' +
+      '<input type="number" id="f-maxkb" value="0" min="0" step="1"></div></div>' +
+      '<span class="hint">知识库上限写进授权码，客户端在创建知识库时按租户计数拦截；' +
+      '复制、克隆出来的库也占额度。席位是保留字段，单机产品不发。</span>' +
 
       '<div class="field"><label>功能位</label><div class="chips" id="f-features">' +
       FEATURES.map(function (f) {
@@ -1190,7 +1197,8 @@
       text: text,
       days: parseInt($("#f-days").value || "0", 10),
       org: $("#f-org").value,
-      features: selectedFeatures()
+      features: selectedFeatures(),
+      max_kb: parseInt($("#f-maxkb").value || "0", 10) || 0
     }).then(function (res) {
       renderBatchResult(res);
     }).catch(function (err) {
@@ -1225,6 +1233,7 @@
       serial: $("#f-serial").value,
       days: days,
       features: selectedFeatures(),
+      max_kb: parseInt($("#f-maxkb").value || "0", 10) || 0,
       note: $("#f-note").value,
       force: $("#f-force").checked,
       reset: !!($("#f-reset") && $("#f-reset").checked)
@@ -1248,7 +1257,7 @@
         '<dl class="kv"><dt>序列号</dt><dd class="mono">' + esc(e.serial) + "</dd>" +
         "<dt>使用人</dt><dd>" + esc(e.user || "—") + "</dd>" +
         "<dt>到期</dt><dd>" + esc(fmtTime(e.expires_at)) + "</dd>" +
-        "<dt>功能</dt><dd>" + esc(featureText(e.features)) + "</dd></dl>" +
+        "<dt>功能</dt><dd>" + esc(featureText(e.features, e.max_kb)) + "</dd></dl>" +
         '<div class="divider"></div>' +
         '<div class="row"><span class="eyebrow">授权码</span><span class="spacer"></span>' +
         '<button class="btn btn--sm btn--ghost" id="copy-code2">复制</button></div>' +
@@ -1328,7 +1337,7 @@
           "<dt>单位</dt><dd>" + esc(r.org || "—") + "</dd>" +
           "<dt>签发</dt><dd>" + esc(fmtTime(r.issued_at)) + "</dd>" +
           "<dt>到期</dt><dd>" + esc(fmtTime(r.expires_at)) + "</dd>" +
-          "<dt>功能</dt><dd>" + esc(featureText(r.features)) + "</dd>" +
+          "<dt>功能</dt><dd>" + esc(featureText(r.features, r.max_kb)) + "</dd>" +
           "<dt>机器指纹</dt><dd class=\"mono\">" + esc(r.fingerprint) + "</dd>" +
           "<dt>网卡</dt><dd class=\"mono\">" + esc((r.macs || []).join(" / ") || "—") + "</dd>" +
           "</dl>";

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Tencent/WeKnora/internal/license"
 	"github.com/Tencent/WeKnora/internal/licenser"
 	"github.com/Tencent/WeKnora/internal/logger"
 )
@@ -27,8 +28,17 @@ func License(service *licenser.Service) gin.HandlerFunc {
 
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
-		decision := service.Gate(path)
+		// 带方法判定：只读期要拦住「新建知识库」这类写操作，而同一个
+		// 前缀下的检索接口也是 POST，只看路径会误伤。
+		decision := service.GateFor(c.Request.Method, path)
 		if decision.Allowed {
+			// 把授权码里的数量上限挂到请求上下文：知识库创建等业务层
+			// 据此判断配额。未启用授权时不会走到这里，业务层按「不限」
+			// 处理，与改造前一致。
+			if ev := service.Status(); ev.Payload != nil {
+				c.Request = c.Request.WithContext(
+					license.WithLimits(c.Request.Context(), ev.Payload.Lim))
+			}
 			c.Next()
 			return
 		}

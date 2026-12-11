@@ -193,6 +193,8 @@ type issueRequestDTO struct {
 	Serial   string   `json:"serial"`
 	Note     string   `json:"note"`
 	Force    bool     `json:"force"`
+	// MaxKB 是知识库数量上限，0 表示不限。
+	MaxKB int `json:"max_kb"`
 	// Reset 签发复位码：客户端导入时丢弃历史到期水位。
 	//
 	// 界面上是默认折叠的高级开关，正常发码永远不该勾它——勾错了等于
@@ -248,6 +250,7 @@ func (d issueRequestDTO) toDomain() IssueRequest {
 		Note:     d.Note,
 		Force:    d.Force,
 		Reset:    d.Reset,
+		MaxKB:    d.MaxKB,
 	}
 }
 
