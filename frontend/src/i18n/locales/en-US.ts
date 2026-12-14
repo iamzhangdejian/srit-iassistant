@@ -740,6 +740,8 @@ export default {
           placeholder: 'Pick a specialist',
           default: 'Default assistant',
           hint: 'This session follows the specialist\'s prompt and tools',
+          roleGroup: 'Role experts',
+          mineGroup: 'My agents',
         },
         title: 'Start an AI chat',
         desc: 'Ask questions grounded in your knowledge base and get accurate answers with cited sources. Click here to start a new chat.'

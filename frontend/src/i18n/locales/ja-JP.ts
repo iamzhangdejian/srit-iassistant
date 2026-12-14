@@ -3478,6 +3478,8 @@ export default {
         placeholder: '専門家を選択',
         default: '既定のアシスタント',
         hint: '選択すると本セッションはその専門家の指示とツールで動作します',
+        roleGroup: '職種エキスパート',
+        mineGroup: 'マイエージェント',
       },
       title: 'チャットモデル',
       desc: '会話に使用する大規模言語モデルを設定します',

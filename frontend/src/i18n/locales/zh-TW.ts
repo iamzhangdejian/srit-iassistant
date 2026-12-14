@@ -3478,6 +3478,8 @@ export default {
         placeholder: '選擇崗位專家',
         default: '預設助手',
         hint: '選中後本會話依該崗位的提示與工具執行',
+        roleGroup: '崗位專家包',
+        mineGroup: '我的智能體',
       },
       title: '對話模型',
       desc: '設定用於對話的大型語言模型',

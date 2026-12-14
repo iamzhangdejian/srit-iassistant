@@ -9,10 +9,19 @@
     }">
         <div v-if="!embeddedMode" class="chat-topbar">
             <ChatHeader :session="currentSession" />
-            <div v-if="expertPacks.length" class="chat-expert-select">
-                <t-select :model-value="selectedExpertId" :options="expertOptions" size="small"
+            <div v-if="assistantCount > 1" class="chat-expert-select">
+                <t-select :model-value="selectedExpertId" size="small" filterable
                     :placeholder="t('chat.expertPack.placeholder')" :title="t('chat.expertPack.hint')"
-                    @update:model-value="onExpertChange" />
+                    @update:model-value="onExpertChange">
+                    <t-option :value="BUILTIN_MAIN_ASSISTANT_ID" :label="t('chat.expertPack.default')" />
+                    <t-option-group v-if="expertPacks.length" :label="t('chat.expertPack.roleGroup')">
+                        <t-option v-for="p in expertPacks" :key="p.id" :value="p.id"
+                            :label="`${p.avatar || ''} ${p.name}`.trim()" />
+                    </t-option-group>
+                    <t-option-group v-if="hasMineAgents(myAgents)" :label="t('chat.expertPack.mineGroup')">
+                        <t-option v-for="a in myAgents" :key="a.id" :value="a.id" :label="a.name" />
+                    </t-option-group>
+                </t-select>
             </div>
             <div v-if="!sandboxPanel.visible.value" class="sandbox-header-toggle">
                 <t-tooltip placement="bottom">
@@ -260,7 +269,8 @@ import { getMessageList, getSession, forkSession, rewindSession } from "@/api/ch
 import { resolveForkAffordance } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
-import { getSuggestedQuestions, BUILTIN_MAIN_ASSISTANT_ID } from "@/api/agent/index";
+import { getSuggestedQuestions, listAgents, BUILTIN_MAIN_ASSISTANT_ID } from "@/api/agent/index";
+import { hasMineAgents, resolveAssistantId } from "./assistantPicker";
 import { listExpertPacks } from '@/api/expertPack/index';
 import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
@@ -358,19 +368,54 @@ const { t } = useI18n();
 // 选择存 localStorage——重启客户端后用户不必再选；切回「默认」就回到智研助手。
 const EXPERT_PACK_STORAGE_KEY = 'oem_expert_pack_v1';
 const expertPacks = ref([]);
+// 「我的智能体」（v3.56）：自建智能体此前只能编辑、不能选用——对话页只认专家包。
+// 现在与专家包并列出现在顶部下拉里，发消息时按同样的白名单校验。
+// 本文件是纯 JS 的 <script setup>，不要写 TS 注解；元素形如 { id, name, avatar, is_builtin }。
+const myAgents = ref([]);
 const selectedExpertId = ref(localStorage.getItem(EXPERT_PACK_STORAGE_KEY) || BUILTIN_MAIN_ASSISTANT_ID);
-const expertOptions = computed(() => [
-    { value: BUILTIN_MAIN_ASSISTANT_ID, label: t('chat.expertPack.default') },
-    ...expertPacks.value.map((p) => ({ value: p.id, label: `${p.avatar || ''} ${p.name}`.trim() })),
+const assistantCount = computed(() => 1 + expertPacks.value.length + myAgents.value.length);
+/** 本次会话里真实可用的助手 ID 集合，发消息前用它兜底。 */
+const knownAssistantIds = computed(() => [
+    BUILTIN_MAIN_ASSISTANT_ID,
+    ...expertPacks.value.map((p) => p.id),
+    ...myAgents.value.map((a) => a.id),
 ]);
 function onExpertChange(value) {
     const id = typeof value === 'string' ? value : BUILTIN_MAIN_ASSISTANT_ID;
-    selectedExpertId.value = id || BUILTIN_MAIN_ASSISTANT_ID;
+    const resolved = resolveAssistantId(id, knownAssistantIds.value, BUILTIN_MAIN_ASSISTANT_ID);
+    selectedExpertId.value = resolved;
+    lastAssistantKey = resolved;
     try {
-        if (selectedExpertId.value === BUILTIN_MAIN_ASSISTANT_ID) localStorage.removeItem(EXPERT_PACK_STORAGE_KEY);
-        else localStorage.setItem(EXPERT_PACK_STORAGE_KEY, selectedExpertId.value);
+        if (resolved === BUILTIN_MAIN_ASSISTANT_ID) localStorage.removeItem(EXPERT_PACK_STORAGE_KEY);
+        else localStorage.setItem(EXPERT_PACK_STORAGE_KEY, resolved);
     } catch { /* 隐私模式：只影响记住选择 */ }
 }
+
+/** 拉「我的智能体」：内置的跳过（内置助手与专家包走各自入口），被本空间停用的也跳过。 */
+async function loadMyAgents() {
+    try {
+        const res = await listAgents();
+        const disabled = new Set(res?.disabled_own_agent_ids || []);
+        return (res?.data || []).filter((a) => !a.is_builtin && !disabled.has(a.id));
+    } catch {
+        // 接口失败时退化成只有专家包，不影响正常对话。
+        return [];
+    }
+}
+
+// 会话回放：历史会话用的是某个智能体时，把顶部选择器也切到它，
+// 否则用户看到的标签和实际生效的助手对不上。
+let lastAssistantKey = selectedExpertId.value;
+watch(
+    () => useSettingsStoreInstance.settings.selectedAgentId,
+    (agentId) => {
+        if (!agentId || agentId === lastAssistantKey) return;
+        if (resolveAssistantId(agentId, knownAssistantIds.value, '') === agentId) {
+            selectedExpertId.value = agentId;
+            lastAssistantKey = agentId;
+        }
+    },
+);
 const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAttachmentFiles, firstQuestionOrigin } = storeToRefs(usemenuStore);
 // Capture before the initial send consumes firstQuery; the child focuses after mounting.
 const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
@@ -1700,10 +1745,9 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     // 桌面版默认是智研助手；用户在顶部选了岗位专家包时改用该包的内置智能体 ID。
     // 只认本次会话里加载出来的包（白名单校验），不直接用 localStorage 里的任意字符串——
     // 历史值可能指向已废弃的 builtin-quick-answer（RAG 管线，无写文件能力）。
-    const pickedExpert = expertPacks.value.some((p) => p.id === selectedExpertId.value)
-        ? selectedExpertId.value
-        : BUILTIN_MAIN_ASSISTANT_ID;
-    const selectedAgentId = props.embeddedMode ? props.agentId : pickedExpert;
+    const selectedAgentId = props.embeddedMode
+        ? props.agentId
+        : resolveAssistantId(selectedExpertId.value, knownAssistantIds.value, BUILTIN_MAIN_ASSISTANT_ID);
     const selectedAgentSourceTenantId = undefined;
 
     // Images are unified with the attachment pipeline: on the authenticated web
@@ -2076,7 +2120,9 @@ onMounted(async () => {
     if (!props.embeddedMode) {
         // 失败静默：老后端没有这个端点时只有默认助手可选，不打扰用户。
         expertPacks.value = await listExpertPacks();
-        if (!expertPacks.value.some((p) => p.id === selectedExpertId.value)) {
+        myAgents.value = await loadMyAgents();
+        const known = [BUILTIN_MAIN_ASSISTANT_ID, ...expertPacks.value.map((p) => p.id), ...myAgents.value.map((a) => a.id)];
+        if (resolveAssistantId(selectedExpertId.value, known, BUILTIN_MAIN_ASSISTANT_ID) !== selectedExpertId.value) {
             selectedExpertId.value = BUILTIN_MAIN_ASSISTANT_ID;
         }
     }

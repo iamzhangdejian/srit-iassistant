@@ -3478,6 +3478,8 @@ export default {
         placeholder: '选择岗位专家',
         default: '默认助手',
         hint: '选中后本会话按该岗位的提示与工具执行',
+        roleGroup: '岗位专家包',
+        mineGroup: '我的智能体',
       },
       title: '对话模型',
       desc: '配置用于对话的大语言模型',
