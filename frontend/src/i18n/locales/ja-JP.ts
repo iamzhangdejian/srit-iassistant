@@ -8987,6 +8987,11 @@ export default {
     empty: '通知はありません'
   },
   automation: {
+    card: {
+      kbCount: 'ナレッジベース {count} 件',
+      kbTitle: '毎回検索する範囲：{names}',
+      agentDeleted: 'エージェントは削除済み',
+    },
     conversationNotice: 'この会話は自動化タスクが実行します。手動でメッセージは送信できません。保留中のリクエストは上で対応してください。',
     title: 'オートメーション',
     description: 'ナレッジワークベンチ アシスタントがあなたに代わって定期的にタスクを実行します。結果と承認待ちの操作を通知します。',

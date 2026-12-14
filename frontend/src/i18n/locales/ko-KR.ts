@@ -8987,6 +8987,11 @@ export default {
     empty: '알림 없음'
   },
   automation: {
+    card: {
+      kbCount: '지식베이스 {count}개',
+      kbTitle: '매 실행 검색 범위: {names}',
+      agentDeleted: '삭제된 에이전트',
+    },
     conversationNotice: '자동화 작업이 실행하는 대화입니다. 메시지를 직접 보낼 수 없습니다. 대기 중인 요청은 위에서 처리하세요.',
     title: '자동화',
     description: '지식 워크벤치 도우미가 예약된 시간에 사용자를 대신해 작업을 실행합니다. 결과와 승인 대기 항목을 알려드립니다.',

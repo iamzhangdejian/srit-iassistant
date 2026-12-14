@@ -61,6 +61,15 @@
             </div>
           </div>
           <p class="automation-card__schedule">{{ describeTrigger(item.trigger, t, locale) }}</p>
+          <p v-if="item.agent_id || kbCount(item) > 0" class="automation-card__scope">
+            <span v-if="item.agent_id" class="automation-card__scope-item"
+              :class="{ 'is-missing': !agentNames.has(item.agent_id) }">
+              {{ agentLabel(item.agent_id) }}
+            </span>
+            <span v-if="kbCount(item) > 0" class="automation-card__scope-item" :title="kbTitle(item)">
+              {{ t('automation.card.kbCount', { count: kbCount(item) }) }}
+            </span>
+          </p>
           <p v-if="!item.enabled && item.paused_reason" class="automation-card__paused" :title="item.paused_reason">
             {{ item.paused_reason }}
           </p>
@@ -112,6 +121,8 @@ import {
   runAutomationNow,
   type Automation,
 } from '@/api/automation'
+import { listAgents } from '@/api/agent'
+import { listKnowledgeBases } from '@/api/knowledge-base'
 import { describeTrigger, formatInZone, hasEndedOnceSchedule } from '@/utils/automationSchedule'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import AutomationEditor from './AutomationEditor.vue'
@@ -126,6 +137,40 @@ const route = useRoute()
 const router = useRouter()
 
 const automations = ref<Automation[]>([])
+// 「谁在跑、检索哪儿」在卡片上直接看得到：名字来自一次列表拉取，
+// 拉不到时退回 id 或「已删除」，不影响卡片其余信息。
+const agentNames = ref(new Map<string, string>())
+const kbNames = ref(new Map<string, string>())
+
+function kbCount(item: Automation): number {
+  return item.knowledge_base_ids?.length || 0
+}
+
+function agentLabel(id: string): string {
+  return agentNames.value.get(id) || t('automation.card.agentDeleted')
+}
+
+function kbTitle(item: Automation): string {
+  const names = (item.knowledge_base_ids || [])
+    .map((id) => kbNames.value.get(id))
+    .filter((n): n is string => !!n)
+  return names.length ? t('automation.card.kbTitle', { names: names.join('、') }) : ''
+}
+
+async function loadScopeNames() {
+  if (agentNames.value.size || kbNames.value.size) return
+  try {
+    const [agents, kbs] = await Promise.all([listAgents(), listKnowledgeBases()])
+    const nextAgents = new Map<string, string>()
+    for (const a of agents?.data || []) nextAgents.set(a.id, a.name)
+    const nextKbs = new Map<string, string>()
+    for (const kb of kbs?.data || []) nextKbs.set(kb.id, kb.name)
+    agentNames.value = nextAgents
+    kbNames.value = nextKbs
+  } catch {
+    // 名称只是展示层信息，拿不到就显示占位，不打扰用户。
+  }
+}
 const loading = ref(true)
 const query = ref('')
 const busy = ref(new Set<string>())
@@ -159,6 +204,7 @@ async function load(silent = false) {
   clearTimeout(poll)
   const version = ++loadVersion
   try {
+    void loadScopeNames()
     const res = await listAutomations()
     if (version !== loadVersion) return
     automations.value = res.data ?? []
@@ -414,6 +460,24 @@ onMounted(async () => {
   &.is-paused .automation-card__schedule {
     color: var(--td-text-color-placeholder);
   }
+.automation-card__scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--td-text-color-placeholder);
+}
+
+.automation-card__scope-item.is-missing { color: var(--td-warning-color); }
+
+.automation-card__scope-item + .automation-card__scope-item::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--td-text-color-placeholder);
+}
+
 
   &--add {
     align-items: center;

@@ -219,6 +219,11 @@ export default {
     historyNoOverrides: 'No administrator changes'
   },
   automation: {
+    card: {
+      kbCount: '{count} KB(s)',
+      kbTitle: 'Searches each run: {names}',
+      agentDeleted: 'Agent deleted',
+    },
     conversationNotice: 'This conversation is run by an automation. Manual messages are unavailable; handle pending requests above.',
     title: 'Automations',
     description: 'Have the Knowledge Workbench assistant run tasks on a schedule as you. You are notified of results and pending approvals.',

@@ -8987,6 +8987,11 @@ export default {
     empty: '暫無通知'
   },
   automation: {
+    card: {
+      kbCount: '{count} 個知識庫',
+      kbTitle: '每次執行檢索：{names}',
+      agentDeleted: '智能體已刪除',
+    },
     conversationNotice: '此對話由自動化任務執行，無法手動傳送訊息。請在上方處理待審批事項。',
     title: '自動化',
     description: '讓 知識工作台 助手按排程以你的身分執行任務，結果與待審批事項會通知你。',

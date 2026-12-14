@@ -8987,6 +8987,11 @@ export default {
     empty: '暂无通知'
   },
   automation: {
+    card: {
+      kbCount: '{count} 个知识库',
+      kbTitle: '每次运行检索：{names}',
+      agentDeleted: '智能体已删除',
+    },
     conversationNotice: '此会话由自动化任务运行，不能手动发送消息。请在上方处理待审批事项。',
     title: '自动化',
     description: '让国研智研体助手按计划以你的身份执行任务，结果和待审批事项会通知你。',
