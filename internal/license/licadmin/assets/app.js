@@ -12,11 +12,20 @@
 
   var TOKEN_KEY = "licadmin_token";
   var THEME_KEY = "gy_admin_theme";
+  // 与 internal/license.AllFeatures 保持一致（顺序也一致，签发页按此顺序渲染）。
+  // v3.50 起新增五项：智能体 / MCP / 数据源 / 自动化 / 本机浏览器。
+  // 这里硬编码而不走 meta.features：签发页要在离线 .app 里渲染，多一次异步等待
+  // 就会闪一下空列表；后端签发时会再按 AllFeatures 校验一遍，写错键只会报错不会漏签。
   var FEATURES = [
     { key: "kb", label: "知识库" },
     { key: "chat", label: "对话问答" },
     { key: "ocr", label: "OCR 识别" },
-    { key: "office", label: "文档生成" }
+    { key: "office", label: "文档生成" },
+    { key: "agent", label: "我的智能体" },
+    { key: "mcp", label: "MCP 服务" },
+    { key: "datasource", label: "数据源同步" },
+    { key: "automation", label: "定时自动化" },
+    { key: "browser", label: "本机浏览器" }
   ];
   var PAGE_SIZE = 20;
 
@@ -1076,7 +1085,7 @@
 
       '<div class="field" data-only="batch"><label for="b-text">批量数据（一行一台机器）</label>' +
       '<textarea id="b-text" class="mono code-input" placeholder="fc:b2:14:ba:44:f0,张三,某某研究院,365,kb+chat&#10;fc:b2:14:ba:44:f1,李四,某某研究院,730"></textarea>' +
-      '<span class="hint">每行：MAC[,使用人,单位,天数,功能]。功能用 + 连接（kb+chat+ocr+office），留空等于全开。' +
+      '<span class="hint">每行：MAC[,使用人,单位,天数,功能]。功能用 + 连接（kb+chat+ocr+office+agent+mcp+datasource+automation+browser），留空等于全开。' +
       "MAC 列可用分号并列多块网卡。</span></div>" +
 
       // ---- 公共参数 ----
