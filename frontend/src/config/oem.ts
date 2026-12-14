@@ -260,3 +260,19 @@ export const OEM_MENU_FEATURE: Record<string, 'kb' | 'chat' | 'ocr' | 'office'> 
   creatChat: 'chat',
   toolbox: 'office',
 }
+
+/**
+ * 授权位放开的菜单（v3.55）。
+ *
+ * 与 OEM_MENU_WHITELIST 的分工：白名单是「这个产品形态有哪些菜单」，
+ * 这里列的是「本来会砍掉、但买了对应功能位才出现」的菜单。
+ * 两道判断同时成立才渲染，且后端 FeatCut* 已随授权解放，
+ * 因此入口出现时接口一定存在。
+ *
+ * 背景：v3.50 只做了「没买就隐藏」，没做「买了就放开」，导致九位全开的
+ * 授权码导入后侧栏仍然只有四个菜单——用户看到的是「买了没用」。
+ */
+export const OEM_ENTITLED_MENU_FEATURE: Record<string, 'agent' | 'automation' | 'mcp' | 'datasource'> = {
+  agents: 'agent',
+  automations: 'automation',
+}

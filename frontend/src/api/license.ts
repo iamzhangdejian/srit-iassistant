@@ -45,7 +45,17 @@ export interface PhysicalMACInfo {
 //
 // 与后端 license.Feature 常量保持一致；用字符串而不是数字，
 // 方便日志和 localStorage 里直接看懂。
-export const LICENSE_FEATURES = ['kb', 'chat', 'ocr', 'office'] as const
+export const LICENSE_FEATURES = [
+  'kb',
+  'chat',
+  'ocr',
+  'office',
+  'agent',
+  'mcp',
+  'datasource',
+  'automation',
+  'browser',
+] as const
 export type LicenseFeature = (typeof LICENSE_FEATURES)[number]
 
 // 功能位的中文名。放在这里而不是 i18n，是因为授权页只有一个，
@@ -55,6 +65,11 @@ export const FEATURE_LABELS: Record<LicenseFeature, string> = {
   chat: '对话问答',
   ocr: 'OCR 识别',
   office: '文档生成',
+  agent: '智能体',
+  mcp: 'MCP 服务',
+  datasource: '数据源同步',
+  automation: '自动化任务',
+  browser: '浏览器自动化',
 }
 
 // 请求超时要比常规接口长：授权校验读盘 + 枚举网卡，

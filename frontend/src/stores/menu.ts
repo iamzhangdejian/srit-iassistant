@@ -7,7 +7,7 @@ import { useLicense } from '@/composables/useLicense'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
 import type { QuestionOrigin } from '@/utils/questionOrigin'
 // OEM: 菜单白名单与自定义标题
-import { OEM_MENU_ALL, OEM_MENU_FEATURE, OEM_MENU_TITLES } from '@/config/oem'
+import { OEM_ENTITLED_MENU_FEATURE, OEM_MENU_ALL, OEM_MENU_FEATURE, OEM_MENU_TITLES } from '@/config/oem'
 
 type MenuChild = Record<string, any>
 
@@ -92,8 +92,13 @@ export const useMenuStore = defineStore('menuStore', () => {
       // 注意：菜单隐藏只是 UI 层，配套的接口已在后端屏蔽
       //      （见 internal/router/router.go 的 FeatCut* 开关），
       //      所以即便用户直接拼 URL 也调不到被裁掉的能力。
+      // 白名单之外，还允许「授权位放开的菜单」进来（v3.55）：
+      // 没买的功能位仍然不显示，买了的才出现。
       if (!whitelist.has(item.path)) {
-        return false
+        const entitledFeature = OEM_ENTITLED_MENU_FEATURE[item.path]
+        if (!entitledFeature || !license.canUse(entitledFeature)) {
+          return false
+        }
       }
       if (authStore.isLiteMode && liteHiddenPaths.has(item.path)) {
         return false

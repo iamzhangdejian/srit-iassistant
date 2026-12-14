@@ -62,6 +62,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useBrowserConnectionStore } from '@/stores/browserConnection'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
+import { useLicense } from '@/composables/useLicense'
 import { listSkillCatalog } from '@/api/skill'
 import { listMCPServices } from '@/api/mcp-service'
 import {
@@ -87,11 +88,16 @@ const panel = ref<{ openAdd?: () => void } | null>(null)
 const counts = reactive<Partial<Record<ToolboxSection, number>>>({})
 const requestedSection = computed(() => typeof route.params.section === 'string' ? route.params.section : '')
 const sandboxId = computed(() => typeof route.query.sandboxId === 'string' ? route.query.sandboxId : '')
-// OEM: 插件市场只保留「技能管理」。
-// 原版的「浏览器连接」属于 BrowserSkill（网页自动化），已在后端
-// internal/router/router.go 的 FeatCutBrowserSkill 中关闭，这里同步隐藏入口。
-const OEM_TOOLBOX_TABS = new Set(['skills'])
-const visibleItems = computed(() => TOOLBOX_ITEMS.filter((item) => OEM_TOOLBOX_TABS.has(item.key)).filter((item) => canAccessToolboxSection(item.key, {
+// OEM: 插件市场默认只保留「技能管理」。
+// 「浏览器连接」属于 BrowserSkill（网页自动化），后端 FeatCutBrowserSkill
+// 关闭后不会解放，这里保持隐藏；「MCP 服务」在买了 mcp 功能位时放开（v3.55）。
+const license = useLicense()
+const OEM_TOOLBOX_TABS = computed(() => {
+  const tabs = new Set(['skills'])
+  if (license.canUse('mcp')) tabs.add('mcp')
+  return tabs
+})
+const visibleItems = computed(() => TOOLBOX_ITEMS.filter((item) => OEM_TOOLBOX_TABS.value.has(item.key)).filter((item) => canAccessToolboxSection(item.key, {
   currentTenantRole: authStore.currentTenantRole,
   canAccessAllTenants: authStore.canAccessAllTenants,
   hasRole: (role) => authStore.hasRole(role),
