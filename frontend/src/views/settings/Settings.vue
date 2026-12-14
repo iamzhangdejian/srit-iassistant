@@ -171,6 +171,11 @@
           <SettingsConfigBundle />
         </div>
 
+        <!-- 岗位专家包（v3.60）：不用改 YAML 就能改提示词/工具/检索参数 -->
+        <div v-if="currentSection === 'expert-packs'" class="section">
+          <SettingsExpertPacks />
+        </div>
+
         <!-- 关于：授权状态 + 本机标识 + 软件版本合并成一页（v2.9） -->
         <div v-if="currentSection === 'about'" class="section">
           <AboutSettings />
@@ -255,6 +260,7 @@ import SandboxSettings from './SandboxSettings.vue'
 import AboutSettings from './AboutSettings.vue'
 import NetworkAccessSettings from './NetworkAccessSettings.vue'
 import SettingsConfigBundle from './SettingsConfigBundle.vue'
+import SettingsExpertPacks from './SettingsExpertPacks.vue'
 import TenantInfo from './TenantInfo.vue'
 import TenantMembers from './TenantMembers.vue'
 import {
@@ -402,6 +408,8 @@ const OEM_SETTINGS_SECTIONS = new Set([
   'about',
   // 集中配置包（v3.47）：一次配好，导入到其余机器。
   'bundle',
+  // 岗位专家包（v3.60）：改提示词/工具，不用重新打包。
+  'expert-packs',
 ])
 
 const navItems = computed(() => {
@@ -429,6 +437,8 @@ const navItems = computed(() => {
     { key: 'network', icon: 'secured', label: t('settings.networkAccess.title') },
     // 配置包（v3.47）：与「关于」同属交付/运维动作。
     { key: 'bundle', icon: 'upload', label: t('settings.configBundle.title') },
+    // 岗位专家包（v3.60）：与配置包同属交付动作，放在同一组。
+    { key: 'expert-packs', icon: 'user-avatar', label: t('settings.expertPacks.title') },
 
     { key: 'sandbox', icon: 'code', label: t('settings.sandbox.title') },
     // 关于：授权信息与版本信息合并（v2.9），桌面发行版专有。
@@ -482,7 +492,7 @@ const navGroups = computed<NavGroup[]>(() => {
       // v2.9：授权与版本合并成「关于」。v3.22 起「系统设置」(system-global)
       // 已从白名单移除，这里保留 key 只为将来放开时不必改分组定义——
       // pickItems 取不到就会自动过滤掉。
-      items: pickItems(['bundle', 'about', 'system-global']),
+      items: pickItems(['bundle', 'expert-packs', 'about', 'system-global']),
     },
   ].filter((group) => group.items.length > 0)
 })

@@ -724,7 +724,13 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewModelHandler))
 	must(container.Provide(service.NewSettingsBundleService))
 	must(container.Provide(handler.NewSettingsBundleHandler))
+	must(container.Provide(service.NewExpertPackService))
 	must(container.Provide(handler.NewExpertPackHandler))
+	// 专家包的库内覆盖/新建通过包级解析钩子接进智能体解析链，避免把
+	// ExpertPackService 塞进 CustomAgentService 的构造参数（那会波及所有测试替身）。
+	must(container.Invoke(func(svc *service.ExpertPackService) {
+		types.SetExpertPackResolver(svc.ResolveAgent)
+	}))
 	must(container.Provide(handler.NewSandboxConfigHandler))
 	must(container.Provide(func(
 		s *service.TenantSkillService, streams interfaces.StreamManager,

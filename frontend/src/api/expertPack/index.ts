@@ -1,11 +1,9 @@
-/**
- * 岗位专家包（v3.48）。
- *
- * 与 /api/v1/agents 不同：智能体管理在 OEM 交付里被整组裁掉（FeatCutAgents），
- * 但「选一个岗位专家来干活」是产品能力。这里只读内置包，不带任何增删改。
- */
-import { get } from '@/utils/request'
+import { get, post, put, del } from '@/utils/request'
 
+/**
+ * 对话页只读列表（v3.48 起）：内置包与界面新建包合并，最小视图。
+ * 老版本后端没有这个端点时静默回退到「只有默认助手」。
+ */
 export interface ExpertPack {
   id: string
   name: string
@@ -13,18 +11,81 @@ export interface ExpertPack {
   avatar: string
 }
 
-interface ListExpertPacksResponse {
-  success: boolean
-  data: ExpertPack[]
-  expert_packs_available?: boolean
-}
-
 export async function listExpertPacks(): Promise<ExpertPack[]> {
   try {
-    const res = (await get('/api/v1/expert-packs')) as unknown as ListExpertPacksResponse
+    const res = (await get('/api/v1/expert-packs')) as unknown as { data: ExpertPack[] }
     return Array.isArray(res?.data) ? res.data : []
   } catch {
-    // 老版本后端没有这个端点：静默回退到「只有默认助手」，不打扰对话页。
     return []
   }
+}
+
+/**
+ * 岗位专家包管理（v3.60）。
+ *
+ * 对话页读的是 `GET /api/v1/expert-packs`（最小视图）；这里只给管理员用，
+ * 返回完整提示词与检索参数。内置包保存后写的是覆盖行，删除即恢复默认。
+ */
+
+export interface ExpertPackAdmin {
+  id: string
+  name: string
+  description: string
+  avatar: string
+  system_prompt: string
+  allowed_tools: string[]
+  kb_selection_mode: 'all' | 'selected' | 'none' | ''
+  temperature: number
+  embedding_top_k: number
+  keyword_threshold: number
+  vector_threshold: number
+  rerank_top_k: number
+  rerank_threshold: number
+  enabled: boolean
+  position: number
+  is_builtin: boolean
+  is_custom: boolean
+  is_overridden: boolean
+  updated_at?: string
+}
+
+export interface ExpertPackInput {
+  name: string
+  description: string
+  avatar: string
+  system_prompt: string
+  allowed_tools: string[]
+  kb_selection_mode: string
+  temperature: number
+  embedding_top_k: number
+  keyword_threshold: number
+  vector_threshold: number
+  rerank_top_k: number
+  rerank_threshold: number
+  enabled: boolean
+  position: number
+}
+
+export async function listExpertPacksAdmin(): Promise<ExpertPackAdmin[]> {
+  const res = await get('/api/v1/expert-packs/admin') as unknown as { success: boolean; data: ExpertPackAdmin[] }
+  return res.data || []
+}
+
+export async function getExpertPackAdmin(id: string): Promise<ExpertPackAdmin> {
+  const res = await get(`/api/v1/expert-packs/admin/${id}`) as unknown as { success: boolean; data: ExpertPackAdmin }
+  return res.data
+}
+
+export async function createExpertPack(input: ExpertPackInput): Promise<ExpertPackAdmin> {
+  const res = await post('/api/v1/expert-packs/admin', input) as unknown as { success: boolean; data: ExpertPackAdmin }
+  return res.data
+}
+
+export async function updateExpertPack(id: string, input: ExpertPackInput): Promise<ExpertPackAdmin> {
+  const res = await put(`/api/v1/expert-packs/admin/${id}`, input) as unknown as { success: boolean; data: ExpertPackAdmin }
+  return res.data
+}
+
+export async function deleteExpertPack(id: string): Promise<void> {
+  await del(`/api/v1/expert-packs/admin/${id}`)
 }

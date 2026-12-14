@@ -21,6 +21,8 @@ export const SETTINGS_SECTION_MIN_ROLE: Record<string, SettingsRoleKey> = {
   network: 'admin',
   // 配置包会写模型与运维设置，等同一次批量配置：Admin+。
   bundle: 'admin',
+  // 专家包会改变所有用户对话里可选的岗位专家，等同改产品内容：Admin+。
+  'expert-packs': 'admin',
   sandbox: 'admin',
   // Install writes a root shell into the sandbox image every session of
   // that config boots. Same Admin+ bar as the sandbox editor itself.
