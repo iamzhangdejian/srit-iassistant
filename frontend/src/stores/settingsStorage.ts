@@ -15,6 +15,8 @@ export function isStoredSettingsRecord(
 }
 
 type ReconcilableSettings = {
+  selectedKnowledgeBases?: unknown;
+  selectedFiles?: unknown;
   selectedTags?: unknown;
   selectedMCPServices?: unknown;
   selectedSkills?: unknown;
@@ -26,7 +28,13 @@ type ReconcilableSettings = {
 };
 
 function reconcileLoadedSettings<T extends ReconcilableSettings>(loaded: T): T {
-  loaded.selectedTags ||= [];
+  // 会话级检索范围不跨启动继承：旧版本把「当前对话绑定的 KB/文件/标签」
+  // 写进了全局设置，升级后如果继续读，第一个新对话就会带上上一次的绑定。
+  // 这里统一清空，之后它们只活在内存和会话记录里（v3.63）。
+  loaded.selectedKnowledgeBases = [];
+  loaded.selectedFiles = [];
+  loaded.selectedFileKbMap = {};
+  loaded.selectedTags = [];
   loaded.selectedMCPServices ||= [];
   loaded.selectedSkills ||= (loaded.selectedTools as string[] | undefined) || [];
   loaded.selectedFileKbMap ||= {};

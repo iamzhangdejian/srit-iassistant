@@ -267,6 +267,11 @@ watch(
 
 onMounted(async () => {
     await initProjects();
+    // 新对话 = 空检索范围：上一个对话绑过的知识库/文件/标签不能带进来。
+    // 首启向导或知识库跳转带 ?kb=「?q=」时，startFromFirstRun 会写入它自己的范围。
+    if (!route.query.kb && !route.query.q) {
+        settingsStore.clearChatReferences();
+    }
     fetchSuggestedQuestions();
     await startFromFirstRun();
 });

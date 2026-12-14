@@ -60,8 +60,26 @@ test('a new chat clears prior KB and file mentions while keeping unrelated compo
   assert.deepEqual(store.settings.selectedTags, [])
   assert.equal(store.settings.selectedAgentId, 'agent-1')
   assert.deepEqual(store.settings.selectedMCPServices, ['mcp-1'])
-  assert.deepEqual(JSON.parse(items.get('WeKnora_settings')!).selectedKnowledgeBases, [])
-  assert.deepEqual(JSON.parse(items.get('WeKnora_settings')!).selectedFiles, [])
+  assert.equal(items.get('WeKnora_settings'), undefined, '检索范围不得写入全局设置')
+})
+
+test('legacy persisted retrieval scope is dropped on load', async () => {
+  const mod = await server.ssrLoadModule('/src/stores/settingsStorage.ts')
+  items.set('WeKnora_settings', JSON.stringify({
+    isAgentEnabled: true,
+    selectedKnowledgeBases: ['stale-kb'],
+    selectedFiles: ['stale-file'],
+    selectedFileKbMap: { 'stale-file': 'stale-kb' },
+    selectedTags: [{ id: 'stale-tag', name: 'stale', kbId: 'stale-kb' }],
+  }))
+  const loaded = mod.loadAndReconcileSettings({
+    isAgentEnabled: true,
+    selectedKnowledgeBases: [], selectedFiles: [], selectedFileKbMap: {}, selectedTags: [],
+  })
+  assert.deepEqual(loaded.selectedKnowledgeBases, [], '旧版本写进全局设置的 KB 不能被带进新对话')
+  assert.deepEqual(loaded.selectedFiles, [])
+  assert.deepEqual(loaded.selectedFileKbMap, {})
+  assert.deepEqual(loaded.selectedTags, [])
 })
 
 test('search-started chat replaces old references and survives session default restoration', () => {
@@ -89,6 +107,8 @@ for (const state of [{ agent_enabled: true, knowledge_base_ids: [] }, emptySelec
   test(`session hydration clears stale file, tag, and tool selections when saved lists are ${'knowledge_ids' in state ? 'empty' : 'omitted'}`, () => {
     const store = useSettingsStore(createPinia())
     selectDefaults(store)
+    // 让「浏览器里的默认」真实存在一份，用于验证 hydration 不写它。
+    store.saveSettings(store.settings)
     const storedDefaults = items.get('WeKnora_settings')
 
     store.hydrateSessionInputState(state)
