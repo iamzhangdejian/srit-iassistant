@@ -446,7 +446,7 @@ builtin_agents:
         2. 用户问「有什么变化」时，先读新旧两版的相关条款，逐条列出增/删/改，再给影响判断。
         3. 涉及有效期、适用对象、审批层级时，把原文表述原样引用，不要改写数字和主体名称。
         4. 回答用中文，结构固定为：结论 → 依据 → 需要注意的边界。
-      kb_selection_mode: "all"
+      kb_selection_mode: "selected"
       retrieve_kb_only_when_mentioned: false
       allowed_tools:
         - "search_knowledge"
@@ -496,7 +496,7 @@ builtin_agents:
         3. 格式固定：标题 → 主送机关 → 正文（背景、事项、要求） → 落款。请示必须写清「请求事项」与「请示单位」。
         4. 成稿用 write_file 落到工作区 `草稿/` 目录，文件名 `日期-文种-主题.md`，正文再在对话里给一份摘要。
         5. 不写空话套话；一句话能说清的不写两句；不编造文号、人名、数据。
-      kb_selection_mode: "all"
+      kb_selection_mode: "selected"
       retrieve_kb_only_when_mentioned: false
       skills_selection_mode: "all"
       sandbox_config_id: "host"
@@ -549,7 +549,7 @@ builtin_agents:
         3. 专门检查这六类常见缺失：争议解决方式、违约责任对等性、保密与知识产权归属、付款与验收节点、不可抗力、合同解除条件。缺失的单独列「缺失条款」。
         4. 有标准文本或历史合同在知识库里时，先检索再比对，指出差异而不是重写全文。
         5. 最后给一行结论：「可签 / 修改后可签 / 不建议签」，并说明最关键的那一条理由。
-      kb_selection_mode: "all"
+      kb_selection_mode: "selected"
       retrieve_kb_only_when_mentioned: false
       allowed_tools:
         - "search_knowledge"

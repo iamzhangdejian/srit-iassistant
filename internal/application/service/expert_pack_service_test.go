@@ -50,7 +50,9 @@ func TestExpertPackCreateAndResolve(t *testing.T) {
 	require.NotNil(t, agent)
 	require.Equal(t, "财务报销顾问", agent.Name)
 	require.Equal(t, []string{"search_knowledge"}, agent.Config.AllowedTools, "工具列表要去重")
-	require.Equal(t, "all", agent.Config.KBSelectionMode)
+	// 新建包默认只检索本会话显式选中的库（v3.65）：预绑全部库会让模型在新对话里
+	// 张口就说「已绑定 XXX」，而这正是用户要避免的。
+	require.Equal(t, "selected", agent.Config.KBSelectionMode)
 }
 
 // 停用的包：列表与解析都不可见，管理列表仍能看到（否则无法重新启用）。

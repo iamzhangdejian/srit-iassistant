@@ -1996,6 +1996,16 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         method: 'POST',
         url: endpoint,
     });
+    // SSE 不回传 agent_id，只有落库的消息才带；这条只影响当前窗口里的「专家标签」。
+    // 发完就把本轮实际执行者补到消息上，切换专家后不用刷新也能分清哪几轮是谁答的。
+    const sentAgentId = selectedAgentId || BUILTIN_MAIN_ASSISTANT_ID
+    for (let i = messagesList.length - 1; i >= 0; i--) {
+        const item = messagesList[i]
+        if (item.role === 'assistant' && !item.agent_id) {
+            item.agent_id = sentAgentId
+            break
+        }
+    }
 }
 
 // Quietly recover an in-flight IM reply we couldn't attach to (it's generated on

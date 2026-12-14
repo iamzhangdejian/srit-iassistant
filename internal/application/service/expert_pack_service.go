@@ -267,7 +267,7 @@ func (s *ExpertPackService) Save(ctx context.Context, tenantID uint64, id string
 	base := types.GetBuiltinAgentWithContext(ctx, id, tenantID)
 	if base == nil && isNew {
 		// 新建包默认沿用内置助手的检索口径，避免空值落到“0 条召回”。
-		rec.KBSelectionMode = "all"
+		rec.KBSelectionMode = "selected"
 		rec.EmbeddingTopK = 10
 		rec.KeywordThreshold = 0.3
 		rec.VectorThreshold = 0.5
@@ -280,7 +280,7 @@ func (s *ExpertPackService) Save(ctx context.Context, tenantID uint64, id string
 	rec.AllowedTools = normalizeExpertPackTools(in.AllowedTools)
 	rec.KBSelectionMode = strings.TrimSpace(in.KBSelectionMode)
 	if rec.KBSelectionMode == "" {
-		rec.KBSelectionMode = "all"
+		rec.KBSelectionMode = "selected"
 	}
 	rec.Temperature = in.Temperature
 	if in.EmbeddingTopK > 0 {
