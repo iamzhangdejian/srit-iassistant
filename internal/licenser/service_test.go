@@ -521,3 +521,29 @@ func TestFailedServiceBlocksBusiness(t *testing.T) {
 		t.Error("zero value service must report disabled")
 	}
 }
+
+// 可授权解锁的能力（v3.50）：路由永远注册，未授权时由闸门 403。
+// 这里钉住路径→功能位的映射，防止改了路由前缀后新能力悄悄失去保护。
+func TestRequiredFeatureForUnlockableRoutes(t *testing.T) {
+	cases := map[string]license.Feature{
+		"/api/v1/agents":              license.FeatureAgent,
+		"/api/v1/agents/abc":          license.FeatureAgent,
+		"/api/v1/mcp-services":        license.FeatureMCP,
+		"/api/v1/mcp-endpoints":       license.FeatureMCP,
+		"/api/v1/datasource":          license.FeatureDataSource,
+		"/api/v1/datasource/types":    license.FeatureDataSource,
+		"/api/v1/automations":         license.FeatureAutomation,
+		"/api/v1/automation-runs":     license.FeatureAutomation,
+		"/api/v1/local-browser/state": license.FeatureBrowser,
+	}
+	for path, want := range cases {
+		got, ok := RequiredFeature(path)
+		if !ok || got != want {
+			t.Errorf("RequiredFeature(%q) = %q,%v; want %q", path, got, ok, want)
+		}
+	}
+	// 对话路径不能被 agent 前缀误伤：/agent-chat 仍归对话位。
+	if got, _ := RequiredFeature("/api/v1/agent-chat/s1"); got != license.FeatureChat {
+		t.Errorf("agent-chat mapped to %q, want chat", got)
+	}
+}

@@ -580,7 +580,7 @@ func resolveFeatures(in []license.Feature) ([]license.Feature, error) {
 			continue
 		}
 		if !license.IsKnownFeature(f) {
-			return nil, fmt.Errorf("未知功能 %q，可选：kb,chat,ocr,office", f)
+			return nil, fmt.Errorf("未知功能 %q，可选：%s", f, joinFeatureNames(license.AllFeatures))
 		}
 		if _, dup := seen[f]; dup {
 			continue
@@ -594,10 +594,19 @@ func resolveFeatures(in []license.Feature) ([]license.Feature, error) {
 	return out, nil
 }
 
+// joinFeatureNames 把可选功能位拼成一行提示，避免加功能位时漏改错误文案。
+func joinFeatureNames(list []license.Feature) string {
+	names := make([]string, 0, len(list))
+	for _, f := range list {
+		names = append(names, string(f))
+	}
+	return strings.Join(names, ",")
+}
+
 // parseFeatures 解析逗号分隔的功能串。
 func parseFeatures(raw string) ([]license.Feature, error) {
-	// 分隔符必须包含 '+'：批量页的占位符与提示写的就是「功能用 + 连接
-	// （kb+chat+ocr+office）」，少了它用户照着抄反而全行报「未知功能」。
+	// 分隔符必须包含 '+'：批量页的占位符与提示写的就是「功能用 + 连接」，
+	// 少了它用户照着抄反而全行报「未知功能」。
 	parts := strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == ';' || r == '|' || r == '+' || r == ' '
 	})

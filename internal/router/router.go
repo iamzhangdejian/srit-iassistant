@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/handler/session"
+	"github.com/Tencent/WeKnora/internal/license"
 	"github.com/Tencent/WeKnora/internal/licenser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
@@ -41,14 +42,27 @@ import (
 //
 // 如需恢复某个能力，把对应常量改成 false 并重新编译，无需改任何业务代码。
 // =============================================================================
-const (
+// 可授权解锁的五项（变量，见 applyLicenseUnlocks）。
+//
+// 默认 true = 裁剪：没有任何授权码的机器上行为与改造前完全一致。
+// 只有导入含对应功能位的授权码、且状态为 valid/grace 时才打开。
+var (
 	// FeatCutAgents 智能体管理接口（/api/v1/agents 的增删改查、共享、编排）。
 	//
 	// 注意：这是「界面入口」级裁剪，不控制对话本身走哪条管线。
-	// 桌面版只有一个固定助手，界面上不暴露选择/管理智能体的入口，因此这里
-	// 保持 true。对话仍然需要 Agent 管线（AgentQA）来获得工具调用与文件
-	// 写入能力，那条路由由下面的 FeatCutAgentChat 单独控制。
+	// 放开后界面上会出现「我的智能体」，与出厂专家包并存。
 	FeatCutAgents = true
+	// FeatCutMCP MCP 服务 / MCP Server / MCP 端点。
+	FeatCutMCP = true
+	// FeatCutDataSource 第三方数据源同步（含网页爬虫类数据源）。
+	FeatCutDataSource = true
+	// FeatCutAutomation 多步骤工作流 / 定时自动化。
+	FeatCutAutomation = true
+	// FeatCutBrowserSkill 浏览器自动化（BrowserSkill / local-browser）。
+	FeatCutBrowserSkill = true
+)
+
+const (
 	// FeatCutAgentChat Agent 对话管线（POST /api/v1/agent-chat/:session_id）。
 	//
 	// 放开的原因：快速问答（RAG 管线）是只读的，不具备任何文件写入工具，
@@ -58,12 +72,6 @@ const (
 	FeatCutAgentChat = false
 	// FeatCutGraph 知识图谱检索
 	FeatCutGraph = true
-	// FeatCutDataSource 第三方数据源同步（含网页爬虫类数据源）
-	FeatCutDataSource = true
-	// FeatCutMCP MCP 服务 / MCP Server / MCP 端点
-	FeatCutMCP = true
-	// FeatCutBrowserSkill 浏览器自动化（BrowserSkill / local-browser）
-	FeatCutBrowserSkill = true
 	// FeatCutWebSearch 网页搜索与网页搜索服务商（爬虫/联网）
 	// 放开：对话输入框提供「联网搜索」开关（默认关闭），开启后由
 	//       web_search 阶段检索网页并把结果并入证据，因此需要搜索引擎管理
@@ -72,7 +80,6 @@ const (
 	// FeatCutOrganization 组织、邀请成员、跨租户共享
 	FeatCutOrganization = true
 	// FeatCutAutomation 多步骤工作流 / 定时自动化
-	FeatCutAutomation = true
 	// FeatCutSandboxDesktop 沙箱「桌面」Tab（noVNC）；仅保留产物 + 交互终端
 	FeatCutSandboxDesktop = true
 	// FeatCutAuditReport 审计报表 / 审计日志查询（单租户简化模式）
@@ -181,7 +188,41 @@ type RouterParams struct {
 }
 
 // NewRouter 创建新的路由
+// applyLicenseUnlocks 按当前授权位打开可解锁能力。
+//
+// 只在「授权服务启用且状态为 valid/grace」时生效：过期降级（readonly）
+// 之后必须把入口退回关闭，否则会出现「授权过期但功能还在」。
+// 没有授权码的机器上这一段什么都不做，五项保持裁剪。
+// licenseFeatureSource 是 applyLicenseUnlocks 需要的最小授权视图。
+// 抽成接口是为了让「授权位 → 开关」这段判定可以单测，不必造一张签名码。
+type licenseFeatureSource interface {
+	Enabled() bool
+	Status() license.Evaluation
+}
+
+func applyLicenseUnlocks(svc licenseFeatureSource) {
+	if svc == nil || !svc.Enabled() {
+		return
+	}
+	st := svc.Status()
+	if st.State != license.StateValid && st.State != license.StateGrace {
+		return
+	}
+	if st.Payload == nil {
+		return
+	}
+	has := func(f license.Feature) bool { return st.Payload.HasFeature(f) }
+	FeatCutAgents = !has(license.FeatureAgent)
+	FeatCutMCP = !has(license.FeatureMCP)
+	FeatCutDataSource = !has(license.FeatureDataSource)
+	FeatCutAutomation = !has(license.FeatureAutomation)
+	FeatCutBrowserSkill = !has(license.FeatureBrowser)
+}
+
 func NewRouter(params RouterParams) *gin.Engine {
+	// 先按授权位解锁，再装配路由：路由是否注册、能力清单是否上报、
+	// 操作域是否豁免，三处都读同一组开关，保证不会出现「菜单在、路由不在」。
+	applyLicenseUnlocks(params.LicenseService)
 	r := gin.New()
 	r.ContextWithFallback = true
 	// 清理 FormFile/MultipartForm 解析产生的 multipart 临时文件，避免容器 /tmp 持续增长。

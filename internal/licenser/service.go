@@ -311,6 +311,16 @@ var featurePrefixes = []struct {
 	{license.FeatureKB, "/api/v1/knowledge"},
 	// 对话。
 	{license.FeatureChat, "/api/v1/agent-chat"},
+	// 可授权解锁的能力（v3.50）：路由始终注册，未授权的请求在这里被 403，
+	// 而不是像以前那样整组不注册——解锁后不必重启进程。
+	{license.FeatureAgent, "/api/v1/agents"},
+	{license.FeatureMCP, "/api/v1/mcp-services"},
+	{license.FeatureMCP, "/api/v1/mcp-endpoints"},
+	{license.FeatureMCP, "/api/v1/mcp-oauth"},
+	{license.FeatureDataSource, "/api/v1/datasource"},
+	{license.FeatureAutomation, "/api/v1/automations"},
+	{license.FeatureAutomation, "/api/v1/automation-runs"},
+	{license.FeatureBrowser, "/api/v1/local-browser"},
 	{license.FeatureChat, "/api/v1/knowledge-chat"},
 	// /api/v1/sessions 刻意不在这里：列出、重命名、删除会话属于
 	// 「管理自己的数据」，与「能不能发起新的问答」是两件事。
@@ -479,6 +489,16 @@ func FeatureLabel(f license.Feature) string {
 		return "OCR 识别"
 	case license.FeatureOffice:
 		return "文档生成"
+	case license.FeatureAgent:
+		return "智能体管理"
+	case license.FeatureMCP:
+		return "MCP 服务"
+	case license.FeatureDataSource:
+		return "数据源同步"
+	case license.FeatureAutomation:
+		return "定时自动化"
+	case license.FeatureBrowser:
+		return "浏览器自动化"
 	default:
 		return string(f)
 	}

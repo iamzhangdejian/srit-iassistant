@@ -83,12 +83,24 @@ const (
 	FeatureOCR Feature = "ocr"
 	// FeatureOffice 通过技能生成 PPT / Word / Excel 产物。
 	FeatureOffice Feature = "office"
+
+	// 以下五项是「可授权解锁」的能力（v3.50）。默认不授权即关闭：
+	// 授权位只决定「能不能用」，不改变产品形态；单机默认关闭的承诺
+	// 依然由没有授权位来兑现。
+	FeatureAgent      Feature = "agent"
+	FeatureMCP        Feature = "mcp"
+	FeatureDataSource Feature = "datasource"
+	FeatureAutomation Feature = "automation"
+	FeatureBrowser    Feature = "browser"
 )
 
 // AllFeatures 是四档功能的全集，用于「全部授权」与合法性校验。
 //
 // 顺序固定，便于在界面上稳定地展示勾选项，也便于测试做集合比较。
-var AllFeatures = []Feature{FeatureKB, FeatureChat, FeatureOCR, FeatureOffice}
+var AllFeatures = []Feature{
+	FeatureKB, FeatureChat, FeatureOCR, FeatureOffice,
+	FeatureAgent, FeatureMCP, FeatureDataSource, FeatureAutomation, FeatureBrowser,
+}
 
 // IsKnownFeature 判断某个功能标识是否在本版本认识的四档之内。
 func IsKnownFeature(f Feature) bool {
