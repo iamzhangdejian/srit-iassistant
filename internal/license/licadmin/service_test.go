@@ -2,6 +2,7 @@ package licadmin
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -224,5 +225,65 @@ func TestIssueBatchSingleDataRow(t *testing.T) {
 	res := svc.IssueBatch("3c:22:fb:00:00:09,甲\n", IssueRequest{Days: 30})
 	if res.Issued != 1 || res.Failed != 0 {
 		t.Fatalf("issued=%d failed=%d, want 1/0 (%+v)", res.Issued, res.Failed, res.Rows)
+	}
+}
+
+func TestIssueRevokeExistingReplacesOld(t *testing.T) {
+	svc, _ := newTestService(t)
+	old, err := svc.Issue(IssueRequest{MACs: []string{"3c:22:fb:aa:bb:70"}, Days: 30, Features: []license.Feature{license.FeatureKB}})
+	if err != nil {
+		t.Fatalf("首次签发：%v", err)
+	}
+	nw, err := svc.Issue(IssueRequest{
+		MACs: []string{"3c:22:fb:aa:bb:70"}, Days: 30,
+		Features: []license.Feature{license.FeatureKB, license.FeatureAgent},
+		Force:    true, RevokeExisting: true,
+	})
+	if err != nil {
+		t.Fatalf("重签：%v", err)
+	}
+	if nw.Warning == "" || !strings.Contains(nw.Warning, old.Entry.Serial) {
+		t.Errorf("重签结果应说明作废了哪张旧码，got %q", nw.Warning)
+	}
+	reloaded, ok := svc.store.Get(old.Entry.ID)
+	if !ok || reloaded.Status != StatusRevoked {
+		t.Errorf("旧码状态 = %+v，期望已作废", reloaded)
+	}
+	if nw.Entry.ParentID != old.Entry.ID {
+		t.Errorf("ParentID = %d，期望 %d", nw.Entry.ParentID, old.Entry.ID)
+	}
+}
+
+func TestReissueKeepsConditionsAndRemainingDays(t *testing.T) {
+	svc, _ := newTestService(t)
+	old, err := svc.Issue(IssueRequest{
+		MACs: []string{"3c:22:fb:aa:bb:71"}, Days: 100,
+		User: "张三", Org: "某院", Features: []license.Feature{license.FeatureKB},
+	})
+	if err != nil {
+		t.Fatalf("首次签发：%v", err)
+	}
+	feats := []license.Feature{license.FeatureKB, license.FeatureMCP}
+	user := "李四"
+	nw, err := svc.Reissue(old.Entry.ID, ReissueOverrides{Features: feats, User: &user})
+	if err != nil {
+		t.Fatalf("重签：%v", err)
+	}
+	if nw.Entry.User != "李四" {
+		t.Errorf("使用人 = %q，期望覆盖为李四", nw.Entry.User)
+	}
+	if nw.Entry.Org != "某院" {
+		t.Errorf("单位 = %q，期望沿用旧码", nw.Entry.Org)
+	}
+	if len(nw.Entry.Features) != 2 {
+		t.Errorf("功能位 = %v，期望 kb+mcp", nw.Entry.Features)
+	}
+	// 剩余天数应接近 100 天，而不是被重置成默认值。
+	if got := time.Unix(nw.Entry.ExpiresAt, 0).Sub(time.Unix(nw.Entry.IssuedAt, 0)) / (24 * time.Hour); got < 90 || got > 101 {
+		t.Errorf("新码有效期 = %d 天，期望沿用剩余天数", got)
+	}
+	reloaded, _ := svc.store.Get(old.Entry.ID)
+	if reloaded.Status != StatusRevoked {
+		t.Errorf("旧码状态 = %s，期望已作废", reloaded.Status)
 	}
 }

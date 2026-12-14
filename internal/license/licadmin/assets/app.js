@@ -889,7 +889,8 @@
           '<td class="mono muted" title="' + esc(e.fingerprint) + '">' + esc(shortFp(e.fingerprint)) + "</td>" +
           '<td class="nowrap">' + esc(fmtDay(e.expires_at)) + "</td>" +
           "<td>" + statusPill(e) + "</td>" +
-          '<td class="nowrap"><button class="btn btn--sm btn--ghost" data-detail="' + e.id + '">详情</button></td>' +
+          '<td class="nowrap"><button class="btn btn--sm btn--ghost" data-detail="' + e.id + '">详情</button>' +
+          '<button class="btn btn--sm btn--ghost" data-reissue="' + e.id + '">重签</button></td>' +
           "</tr>";
       }).join("") + "</tbody></table></div>";
     renderPager();
@@ -934,6 +935,13 @@
     $$("[data-detail]", root).forEach(function (btn) {
       btn.addEventListener("click", function () {
         openDetail(parseInt(btn.getAttribute("data-detail"), 10));
+      });
+    });
+    $$("[data-reissue]", root).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-reissue"), 10);
+        apiGet("/api/entries/" + id).then(openReissue)
+          .catch(function (err) { if (err.message !== "unauthorized") toast(err.message); });
       });
     });
   }
@@ -1117,6 +1125,10 @@
 
       '<label class="chip chip--line" data-only="single">' +
       '<input type="checkbox" id="f-force"> 强制签发（同机已有有效码时仍签发）</label>' +
+      // 只签不作废会在台账里堆出同机多张 active 码（我们自己的数据里就有），
+      // 所以把「作废旧码」做成默认勾选的子开关，替代「先手动找旧码作废」。
+      '<label class="chip chip--line" data-only="single" id="f-revoke-wrap">' +
+      '<input type="checkbox" id="f-revoke-existing" checked> 同时作废该机现有有效码（推荐）</label>' +
 
       // 复位码是「解死锁」专用开关：它会清空客户端记录的历史到期水位。
       // 收进 details 里，正常发码时根本看不到，减少误勾的概率。
@@ -1184,7 +1196,13 @@
       });
       $("#f-days").value = "365";
     });
-    $("#btn-issue").addEventListener("click", submitIssue);
+    $("#btn-issue").addEventListener("click", function () { submitIssue(); });
+    var forceBox = $("#f-force");
+    var revokeWrap = $("#f-revoke-wrap");
+    if (forceBox && revokeWrap) {
+      revokeWrap.hidden = !forceBox.checked;
+      forceBox.addEventListener("change", function () { revokeWrap.hidden = !forceBox.checked; });
+    }
     $("#btn-batch").addEventListener("click", submitBatch);
 
     setMode(batchMode ? "batch" : "single");
@@ -1230,7 +1248,59 @@
     }).map(function (c) { return c.getAttribute("data-feature"); });
   }
 
-  function submitIssue() {
+  // 重签：作废这张（及同机其它有效码），按新条件重发一张。
+  // 与「续期」的区别：续期只顺延时间、条件不可改；重签用于改功能位/换使用人/
+  // 收拾同机多张旧码。
+  function openReissue(e) {
+    var remain = e.expires_at ? Math.max(1, Math.ceil((e.expires_at * 1000 - Date.now()) / 86400000)) : 0;
+    var chips = FEATURES.map(function (f) {
+      var on = (e.features || []).indexOf(f.key) >= 0;
+      return '<label class="chip' + (on ? " is-on" : "") + '" data-reissue-feature="' + f.key + '">' +
+        '<input type="checkbox"' + (on ? " checked" : "") + ">" + esc(f.label) + "</label>";
+    }).join("");
+    openModal({
+      title: "重签 · " + e.serial,
+      body:
+        '<p class="hint">提交后这张码（以及同一台机器上其它仍有效的码）会被作废，再按下面的条件签发一张新码；旧记录保留在台账里。</p>' +
+        '<div class="row" style="margin:12px 0">' +
+        '<div class="field grow"><label for="r-user">使用人</label><input type="text" id="r-user" value="' + esc(e.user || "") + '"></div>' +
+        '<div class="field grow"><label for="r-org">单位</label><input type="text" id="r-org" value="' + esc(e.org || "") + '"></div></div>' +
+        '<div class="row"><div class="field grow"><label for="r-days">有效天数（沿用剩余 ' + remain + ' 天，0 = 永久）</label>' +
+        '<input type="number" id="r-days" min="0" value="' + remain + '"></div>' +
+        '<div class="field grow"><label for="r-maxkb">知识库上限</label>' +
+        '<input type="number" id="r-maxkb" min="0" value="' + (e.max_kb || 0) + '"></div></div>' +
+        '<div class="field"><label>功能位</label><div class="chips" id="r-features">' + chips + "</div></div>",
+      actions: [
+        { label: "作废旧码并重签", primary: true, danger: true, onClick: function () {
+          var features = $$("#r-features .chip").filter(function (c) {
+            return c.querySelector("input").checked;
+          }).map(function (c) { return c.getAttribute("data-reissue-feature"); });
+          apiPost("/api/entries/" + e.id + "/reissue", {
+            user: $("#r-user").value,
+            org: $("#r-org").value,
+            days: parseInt($("#r-days").value || "0", 10),
+            max_kb: parseInt($("#r-maxkb").value || "0", 10) || 0,
+            features: features
+          }).then(function (res) {
+            showIssued(res, "重签成功");
+          }).catch(function (err) { toast(err.message); });
+          return false;
+        } },
+        { label: "取消" }
+      ],
+      onOpen: function () {
+        $$("#r-features .chip").forEach(function (chip) {
+          chip.addEventListener("click", function () {
+            var input = chip.querySelector("input");
+            setTimeout(function () { chip.classList.toggle("is-on", input.checked); }, 0);
+          });
+        });
+      }
+    });
+  }
+
+  function submitIssue(forceOpts) {
+  var forced = !!(forceOpts && forceOpts.force);
     var macs = $("#f-macs").value.split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
     if (!macs.length) { toast("请先填入 MAC 地址"); return; }
     var days = parseInt($("#f-days").value || "0", 10);
@@ -1244,7 +1314,8 @@
       features: selectedFeatures(),
       max_kb: parseInt($("#f-maxkb").value || "0", 10) || 0,
       note: $("#f-note").value,
-      force: $("#f-force").checked,
+      force: forced || $("#f-force").checked,
+      revoke_existing: forced || !!($("#f-revoke-existing") && $("#f-revoke-existing").checked),
       reset: !!($("#f-reset") && $("#f-reset").checked)
     };
     var btn = $("#btn-issue");
@@ -1252,7 +1323,24 @@
     apiPost("/api/issue", body).then(function (res) {
       showIssued(res, "签发成功");
     }).catch(function (err) {
-      if (err.message !== "unauthorized") toast(err.message);
+      if (err.message === "unauthorized") return;
+      // 同机已有有效码：不要让用户自己去台账里翻旧码作废，
+      // 给一个「作废旧码并重签」的直接动作。
+      if (!forced && /已有 \d+ 张有效授权码/.test(err.message || "")) {
+        openModal({
+          title: "这台机器已有有效授权码",
+          body: '<p>' + esc(err.message) + "</p>" +
+            '<p class="hint">确认重签会先把该机现有有效码全部作废（台账留痕，不可撤销），再签发新码。</p>',
+          actions: [
+            { label: "作废旧码并重签", primary: true, danger: true, onClick: function () {
+              submitIssue({ force: true }); return false;
+            } },
+            { label: "取消" }
+          ]
+        });
+        return;
+      }
+      toast(err.message);
     }).then(function () { btn.disabled = false; });
   }
 

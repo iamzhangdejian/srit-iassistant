@@ -32,6 +32,10 @@ type IssueRequest struct {
 	MaxKB int
 	// Serial 可指定序列号；留空自动生成。
 	Serial string
+	// RevokeExisting 为真时，签发前作废该机器上所有仍然有效的旧码。
+	//
+	// 只在 Force 为真时有意义；单独设它不会绕过重复检查。
+	RevokeExisting bool
 	// Note 是备注。
 	Note string
 	// Force 表示即使发现该机器已有有效授权码也照样签发。
@@ -39,6 +43,11 @@ type IssueRequest struct {
 	// 默认行为是拒绝并提示「这台机器已经有码了」。因为同一台机器两张
 	// 有效码是纯负担：用户不知道填哪张，客服也分不清哪张是新的。
 	// 但换机、重装、码损坏这些场景确实需要第二张，所以留了显式开关。
+	//
+	// RevokeExisting 把「强制签发」补完整：只签不作废，台账里就会堆出
+	// 同一台机器的多张 active 记录——我们自己的数据里就出现过两张同 MAC
+	// 都有效的情况，客服既不敢删也不知道让客户填哪张。勾了这个开关，
+	// 签发前会先把该机所有仍有效的旧码作废，并在结果里列出来。
 	Force bool
 	// ParentID 指向续期前的旧码，0 表示全新签发。
 	//
@@ -154,13 +163,27 @@ func (s *Service) Issue(req IssueRequest) (IssueResult, error) {
 
 	now := s.now()
 	var warning string
-	if !req.Force {
-		if existing := s.store.FindActiveByMACs(macs, now); len(existing) > 0 {
-			return IssueResult{}, fmt.Errorf(
-				"这台机器已有 %d 张有效授权码（最新的序列号 %s，至 %s 到期）。"+
-					"如需重签请先作废旧码，或勾选「强制签发」",
-				len(existing), existing[0].Serial, existing[0].ExpiresText())
+	existing := s.store.FindActiveByMACs(macs, now)
+	if len(existing) > 0 && !req.Force {
+		latest := existing[len(existing)-1]
+		return IssueResult{}, fmt.Errorf(
+			"这台机器已有 %d 张有效授权码（最新的序列号 %s，至 %s 到期）。"+
+				"如需重签请先作废旧码，或勾选「强制签发」（可同时勾选「作废旧码」）",
+			len(existing), latest.Serial, latest.ExpiresText())
+	}
+	if len(existing) > 0 && req.Force && req.RevokeExisting {
+		serials := make([]string, 0, len(existing))
+		for _, old := range existing {
+			if _, err := s.store.RevokeWithReason(old.ID, "重签", "", now); err != nil {
+				return IssueResult{}, fmt.Errorf("作废旧码 %s 失败：%w", old.Serial, err)
+			}
+			serials = append(serials, old.Serial)
 		}
+		// 重签是从旧码派生的：把最新那张记为父记录，台账里能顺着链回看。
+		if req.ParentID == 0 {
+			req.ParentID = existing[len(existing)-1].ID
+		}
+		warning = "已作废旧码：" + strings.Join(serials, "、")
 	}
 
 	var exp int64
@@ -225,6 +248,78 @@ func (s *Service) Issue(req IssueRequest) (IssueResult, error) {
 		return IssueResult{}, err
 	}
 	return IssueResult{Entry: entry, Warning: warning}, nil
+}
+
+// ReissueOverrides 是重签时可覆盖的字段；nil / 空表示沿用旧码。
+type ReissueOverrides struct {
+	Days     *int
+	Features []license.Feature
+	User     *string
+	Org      *string
+	Serial   *string
+	Note     *string
+	MaxKB    *int
+}
+
+// Reissue 作废一张旧码（及同机其它仍有效的码）并签发一张新码。
+//
+// 与 Renew 的区别：Renew 的语义是「同一份授权的延期」，功能位与使用人
+// 不可变、到期日从原到期日顺延；Reissue 是「这张码作废、按新条件重发」，
+// 用于加功能位、换使用人、旧台账里同机堆了多张有效码需要收拾的场景。
+// 两者都保留 ParentID 链接，台账里能看出新码从哪张来。
+func (s *Service) Reissue(id int64, ov ReissueOverrides) (IssueResult, error) {
+	old, ok := s.store.Get(id)
+	if !ok {
+		return IssueResult{}, fmt.Errorf("记录 #%d 不存在", id)
+	}
+	if old.Status == StatusRevoked {
+		return IssueResult{}, errors.New("这张码已作废，不能再重签；请直接签发一张新码")
+	}
+	req := IssueRequest{
+		MACs:     append([]string(nil), old.MACs...),
+		User:     old.User,
+		Org:      old.Org,
+		Features: append([]license.Feature(nil), old.Features...),
+		MaxKB:    old.MaxKB,
+		Note:     old.Note,
+		// 重签必须带上这两个开关：否则同机旧码会挡住新码。
+		Force:          true,
+		RevokeExisting: true,
+		ParentID:       old.ID,
+	}
+	// 默认天数取「原码剩余的有效天数」：重签不应顺手把五年码变成一年。
+	now := s.now()
+	if old.ExpiresAt == 0 {
+		req.Days = 0
+	} else {
+		remain := int((time.Unix(old.ExpiresAt, 0).Sub(now) + 24*time.Hour - 1) / (24 * time.Hour))
+		if remain < 1 {
+			remain = 1
+		}
+		req.Days = remain
+	}
+	if ov.Days != nil {
+		req.Days = *ov.Days
+	}
+	if ov.Features != nil {
+		req.Features = ov.Features
+	}
+	if ov.User != nil {
+		req.User = *ov.User
+	}
+	if ov.Org != nil {
+		req.Org = *ov.Org
+	}
+	if ov.Serial != nil && strings.TrimSpace(*ov.Serial) != "" {
+		req.Serial = strings.TrimSpace(*ov.Serial)
+	}
+	if ov.Note != nil {
+		req.Note = *ov.Note
+	}
+	if ov.MaxKB != nil {
+		req.MaxKB = *ov.MaxKB
+	}
+	return s.Issue(req)
 }
 
 // RenewRequest 是续期请求。

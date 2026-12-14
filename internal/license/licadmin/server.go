@@ -200,6 +200,8 @@ type issueRequestDTO struct {
 	// 界面上是默认折叠的高级开关，正常发码永远不该勾它——勾错了等于
 	// 主动削弱那台机器的回滚防护。
 	Reset bool `json:"reset"`
+	// RevokeExisting 签发前先作废该机器仍有效的旧码（与 force 搭配）。
+	RevokeExisting bool `json:"revoke_existing"`
 }
 
 // macList 让 macs 同时接受字符串与数组两种写法。
@@ -241,16 +243,17 @@ func (d issueRequestDTO) toDomain() IssueRequest {
 		feats = append(feats, license.Feature(f))
 	}
 	return IssueRequest{
-		MACs:     raw,
-		Days:     d.Days,
-		User:     d.User,
-		Org:      d.Org,
-		Features: feats,
-		Serial:   d.Serial,
-		Note:     d.Note,
-		Force:    d.Force,
-		Reset:    d.Reset,
-		MaxKB:    d.MaxKB,
+		MACs:           raw,
+		Days:           d.Days,
+		User:           d.User,
+		Org:            d.Org,
+		Features:       feats,
+		Serial:         d.Serial,
+		Note:           d.Note,
+		Force:          d.Force,
+		Reset:          d.Reset,
+		MaxKB:          d.MaxKB,
+		RevokeExisting: d.RevokeExisting,
 	}
 }
 
@@ -394,6 +397,40 @@ func (s *Server) handleEntryAction(w http.ResponseWriter, r *http.Request) {
 		res, err := s.svc.Renew(id, RenewRequest{Days: body.Days, Note: body.Note})
 		if err == nil {
 			s.audit(r, "续期授权码", res.Entry.Serial, fmt.Sprintf("原记录 #%d，续 %d 天", id, body.Days))
+		}
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	case "reissue":
+		// 指针字段区分「没传」和「传了空值」：没传就沿用旧码。
+		var body struct {
+			Days     *int     `json:"days"`
+			Features []string `json:"features"`
+			User     *string  `json:"user"`
+			Org      *string  `json:"org"`
+			Serial   *string  `json:"serial"`
+			Note     *string  `json:"note"`
+			MaxKB    *int     `json:"max_kb"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "请求体不是合法 JSON")
+			return
+		}
+		ov := ReissueOverrides{
+			Days: body.Days, User: body.User, Org: body.Org,
+			Serial: body.Serial, Note: body.Note, MaxKB: body.MaxKB,
+		}
+		if body.Features != nil {
+			ov.Features = make([]license.Feature, 0, len(body.Features))
+			for _, f := range body.Features {
+				ov.Features = append(ov.Features, license.Feature(f))
+			}
+		}
+		res, err := s.svc.Reissue(id, ov)
+		if err == nil {
+			s.audit(r, "重签授权码", res.Entry.Serial, fmt.Sprintf("作废原记录 #%d；%s", id, res.Warning))
 		}
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
