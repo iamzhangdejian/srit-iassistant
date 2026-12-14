@@ -3473,15 +3473,7 @@ export default {
       desc: '텍스트 벡터화용 임베딩 모델 설정',
       empty: 'Embedding 모델 없음'
     },
-    chat: {
-      expertPack: {
-        placeholder: '전문가 선택',
-        default: '기본 어시스턴트',
-        hint: '선택하면 이 세션은 해당 전문가의 지시와 도구로 동작합니다',
-        roleGroup: '직무 전문가',
-        mineGroup: '내 에이전트',
-      },
-      title: '대화 모델',
+    chat: {      title: '대화 모델',
       desc: '대화용 대규모 언어 모델 설정',
       empty: '대화 모델 없음'
     },
@@ -4573,6 +4565,14 @@ export default {
     }
   },
   chat: {
+    expertPack: {
+      placeholder: '직무 전문가 선택',
+      default: '기본 어시스턴트',
+      hint: '선택하면 이 대화는 해당 직무의 지시와 도구로 실행됩니다',
+      roleGroup: '직무 전문가',
+      mineGroup: '내 에이전트',
+      mineEmpty: '아직 에이전트가 없습니다 — 만들기',
+    },
     memoryUsedCount: '기억 {count}개를 참고했습니다',
     memoryForget: '이 기억 삭제',
     memoryForgotten: '기억을 삭제했습니다',

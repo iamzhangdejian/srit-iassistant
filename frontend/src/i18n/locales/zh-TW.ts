@@ -3473,15 +3473,7 @@ export default {
       desc: '設定用於文字向量化的內嵌模型',
       empty: '暫無 Embedding 模型'
     },
-    chat: {
-      expertPack: {
-        placeholder: '選擇崗位專家',
-        default: '預設助手',
-        hint: '選中後本會話依該崗位的提示與工具執行',
-        roleGroup: '崗位專家包',
-        mineGroup: '我的智能體',
-      },
-      title: '對話模型',
+    chat: {      title: '對話模型',
       desc: '設定用於對話的大型語言模型',
       empty: '暫無對話模型'
     },
@@ -4573,6 +4565,14 @@ export default {
     }
   },
   chat: {
+    expertPack: {
+      placeholder: '選擇崗位專家',
+      default: '預設助手',
+      hint: '選中後本會話按該崗位的提示與工具執行',
+      roleGroup: '崗位專家包',
+      mineGroup: '我的智能體',
+      mineEmpty: '還沒有自建智能體，點這裡去新建',
+    },
     memoryUsedCount: '本次使用了 {count} 條記憶',
     memoryForget: '刪除這條記憶',
     memoryForgotten: '已刪除這條記憶',

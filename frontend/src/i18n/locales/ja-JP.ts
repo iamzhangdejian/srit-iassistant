@@ -3473,15 +3473,7 @@ export default {
       desc: 'テキストのベクトル化に使用する埋め込みモデルを設定します',
       empty: '埋め込みモデルがありません'
     },
-    chat: {
-      expertPack: {
-        placeholder: '専門家を選択',
-        default: '既定のアシスタント',
-        hint: '選択すると本セッションはその専門家の指示とツールで動作します',
-        roleGroup: '職種エキスパート',
-        mineGroup: 'マイエージェント',
-      },
-      title: 'チャットモデル',
+    chat: {      title: 'チャットモデル',
       desc: '会話に使用する大規模言語モデルを設定します',
       empty: 'チャットモデルがありません'
     },
@@ -4573,6 +4565,14 @@ export default {
     }
   },
   chat: {
+    expertPack: {
+      placeholder: '職種エキスパートを選択',
+      default: '既定のアシスタント',
+      hint: '選択するとこの会話はその職種の指示とツールで実行されます',
+      roleGroup: '職種エキスパート',
+      mineGroup: 'マイエージェント',
+      mineEmpty: 'エージェントがまだありません — 作成する',
+    },
     memoryUsedCount: '{count}件のメモリを使用',
     memoryForget: 'このメモリを削除',
     memoryForgotten: 'メモリを削除しました',

@@ -3473,15 +3473,7 @@ export default {
       desc: '配置用于文本向量化的嵌入模型',
       empty: '暂无 Embedding 模型'
     },
-    chat: {
-      expertPack: {
-        placeholder: '选择岗位专家',
-        default: '默认助手',
-        hint: '选中后本会话按该岗位的提示与工具执行',
-        roleGroup: '岗位专家包',
-        mineGroup: '我的智能体',
-      },
-      title: '对话模型',
+    chat: {      title: '对话模型',
       desc: '配置用于对话的大语言模型',
       empty: '暂无对话模型'
     },
@@ -4573,6 +4565,14 @@ export default {
     }
   },
   chat: {
+    expertPack: {
+      placeholder: '选择岗位专家',
+      default: '默认助手',
+      hint: '选中后本会话按该岗位的提示与工具执行',
+      roleGroup: '岗位专家包',
+      mineGroup: '我的智能体',
+      mineEmpty: '还没有自建智能体，点这里去新建',
+    },
     memoryUsedCount: '本次使用了 {count} 条记忆',
     memoryForget: '删除这条记忆',
     memoryForgotten: '已删除这条记忆',

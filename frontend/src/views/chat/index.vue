@@ -21,6 +21,9 @@
                     <t-option-group v-if="hasMineAgents(myAgents)" :label="t('chat.expertPack.mineGroup')">
                         <t-option v-for="a in myAgents" :key="a.id" :value="a.id" :label="a.name" />
                     </t-option-group>
+                    <!-- 一个自建智能体都没有时，给一条去新建的入口：
+                         否则用户只能看到专家包，会以为「自建的智能体用不上」。 -->
+                    <t-option v-else :value="CREATE_AGENT_OPTION" :label="t('chat.expertPack.mineEmpty')" />
                 </t-select>
             </div>
             <div v-if="!sandboxPanel.visible.value" class="sandbox-header-toggle">
@@ -380,7 +383,14 @@ const knownAssistantIds = computed(() => [
     ...expertPacks.value.map((p) => p.id),
     ...myAgents.value.map((a) => a.id),
 ]);
+const CREATE_AGENT_OPTION = '__create_agent__'
+
 function onExpertChange(value) {
+    if (value === CREATE_AGENT_OPTION) {
+        // 只是入口，不改变当前选择。
+        router.push('/platform/agents');
+        return;
+    }
     const id = typeof value === 'string' ? value : BUILTIN_MAIN_ASSISTANT_ID;
     const resolved = resolveAssistantId(id, knownAssistantIds.value, BUILTIN_MAIN_ASSISTANT_ID);
     selectedExpertId.value = resolved;
