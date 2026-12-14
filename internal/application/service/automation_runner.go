@@ -231,7 +231,7 @@ func (s *AutomationService) runOnce(ctx context.Context, run *types.AutomationRu
 		}
 		return failed(err.Error())
 	}
-	agentConfig, err := s.runnableAssistant(ctx)
+	agentConfig, err := s.runnableAssistant(ctx, a)
 	if err != nil {
 		return runOutcome{status: types.AutomationRunFailed, reason: err.Error(), pause: err.Error()}
 	}
@@ -305,6 +305,7 @@ func (s *AutomationService) runOnce(ctx context.Context, run *types.AutomationRu
 	req := &types.QARequest{
 		Session: session, Query: query, AssistantMessageID: answer.ID, UserMessageID: userMsg.ID,
 		CustomAgent: agentConfig, WebSearchEnabled: agentConfig.Config.WebSearchEnabled,
+		KnowledgeBaseIDs: a.KnowledgeBaseIDs,
 		SummaryModelID:  modelID,
 		AssistantAccess: a.AccessLevel, Mode: types.RunModeDeferred, Suspendable: true, Resume: resume,
 		RunNote: automation.RunNote(a.Name, run.ScheduledAt, loc),
@@ -358,12 +359,16 @@ func (s *AutomationService) runSession(
 	if a.SessionMode == types.AutomationSessionPerRun {
 		title += " · " + run.ScheduledAt.In(scheduleLocation(a.Trigger)).Format("2006-01-02 15:04")
 	}
+	executorID := a.AgentID
+	if executorID == "" {
+		executorID = types.BuiltinWeKnoraAssistantID
+	}
 	now := s.now()
 	session := &types.Session{
 		ID: uuid.NewString(), TenantID: a.TenantID, UserID: a.OwnerUserID, Kind: types.SessionKindAutomation,
 		Title: clipRunes(title, 200), CreatedAt: now, UpdatedAt: now,
 		LastRequestState: &types.SessionLastRequestState{
-			AgentID: types.BuiltinWeKnoraAssistantID, AgentEnabled: true, ModelID: a.ModelID,
+			AgentID: executorID, AgentEnabled: true, ModelID: a.ModelID,
 		},
 	}
 	if err := s.db.WithContext(ctx).Session(&gorm.Session{SkipHooks: true}).

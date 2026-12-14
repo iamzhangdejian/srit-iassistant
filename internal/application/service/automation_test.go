@@ -106,11 +106,17 @@ func complete(ctx context.Context, bus *event.EventBus, data event.AgentComplete
 type automationAgents struct {
 	interfaces.CustomAgentService
 	agent *types.CustomAgent
+	// byID holds extra agents an automation may name; the builtin assistant
+	// keeps coming from agent.
+	byID map[string]*types.CustomAgent
 }
 
 func (f *automationAgents) GetAgentByID(_ context.Context, id string) (*types.CustomAgent, error) {
+	if a, ok := f.byID[id]; ok {
+		return a, nil
+	}
 	if id != types.BuiltinWeKnoraAssistantID {
-		return nil, errors.New("automations must load the WeKnora assistant")
+		return nil, errors.New("no such agent")
 	}
 	return f.agent, nil
 }
@@ -317,6 +323,55 @@ func TestAutomationRunSucceedsAsOwnerUnattended(t *testing.T) {
 	stored := f.reload(t, a.ID)
 	require.Equal(t, types.AutomationRunSucceeded, stored.LastRunStatus)
 	require.NotNil(t, stored.LastSuccessAt)
+}
+
+func TestAutomationStoresAgentAndKnowledgeBases(t *testing.T) {
+	f := newAutomationFixture(t)
+	f.agents.byID = map[string]*types.CustomAgent{
+		"agent-1": {ID: "agent-1", Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning}},
+	}
+	ids := []string{" kb-2 ", "kb-1", "kb-2", ""}
+	a := f.create(t, types.AutomationPatch{AgentID: ptr("agent-1"), KnowledgeBaseIDs: &ids})
+	require.Equal(t, "agent-1", a.AgentID)
+	require.Equal(t, []string{"kb-2", "kb-1"}, a.KnowledgeBaseIDs)
+
+	stored := f.reload(t, a.ID)
+	require.Equal(t, "agent-1", stored.AgentID)
+	require.Equal(t, []string{"kb-2", "kb-1"}, stored.KnowledgeBaseIDs)
+}
+
+func TestAutomationRejectsUnknownAgent(t *testing.T) {
+	f := newAutomationFixture(t)
+	_, err := f.svc.Create(f.ctx, &types.AutomationPatch{
+		Name: ptr("daily"), Instruction: ptr("x"),
+		Trigger: &types.AutomationTrigger{Type: types.AutomationTriggerCron, Expr: "0 9 * * *"},
+		AgentID: ptr("nope"),
+	})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "agent is unavailable")
+}
+
+func TestAutomationRunUsesConfiguredAgentAndKBScope(t *testing.T) {
+	f := newAutomationFixture(t)
+	custom := &types.CustomAgent{
+		ID: "agent-1", Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning},
+	}
+	f.agents.byID = map[string]*types.CustomAgent{"agent-1": custom}
+	ids := []string{"kb-1", "kb-2"}
+	a := f.create(t, types.AutomationPatch{AgentID: ptr("agent-1"), KnowledgeBaseIDs: &ids})
+
+	run, err := f.svc.RunNow(f.ctx, a.ID)
+	require.NoError(t, err)
+	done := f.settleRun(t, run.ID)
+	require.Equal(t, types.AutomationRunSucceeded, done.Status)
+
+	call := f.sessions.last()
+	require.Equal(t, "agent-1", call.req.CustomAgent.ID)
+	require.Equal(t, []string{"kb-1", "kb-2"}, call.req.KnowledgeBaseIDs)
+
+	var session types.Session
+	require.NoError(t, f.db.Where("id = ?", done.SessionID).First(&session).Error)
+	require.Equal(t, "agent-1", session.LastRequestState.AgentID)
 }
 
 func TestAutomationPersistentSessionCarriesAcrossRuns(t *testing.T) {

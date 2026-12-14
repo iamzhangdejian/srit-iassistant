@@ -40,6 +40,10 @@ export interface Automation {
   description: string
   enabled: boolean
   model_id: string
+  /** '' runs the automation as the workspace assistant. */
+  agent_id: string
+  /** Retrieval scope of each run; empty follows the agent's own binding. */
+  knowledge_base_ids: string[]
   instruction: string
   trigger: AutomationTrigger
   session_mode: AutomationSessionMode
@@ -67,6 +71,8 @@ export type AutomationInput = Partial<Pick<Automation,
   | 'name'
   | 'description'
   | 'model_id'
+  | 'agent_id'
+  | 'knowledge_base_ids'
   | 'instruction'
   | 'trigger'
   | 'session_mode'

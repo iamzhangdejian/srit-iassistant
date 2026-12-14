@@ -286,6 +286,12 @@ func applyAutomationPatch(a *types.Automation, p *types.AutomationPatch) {
 	if p.ModelID != nil {
 		a.ModelID = strings.TrimSpace(*p.ModelID)
 	}
+	if p.AgentID != nil {
+		a.AgentID = strings.TrimSpace(*p.AgentID)
+	}
+	if p.KnowledgeBaseIDs != nil {
+		a.KnowledgeBaseIDs = normalizeAutomationKBIDs(*p.KnowledgeBaseIDs)
+	}
 	if p.Instruction != nil {
 		a.Instruction = strings.TrimSpace(*p.Instruction)
 	}
@@ -326,11 +332,17 @@ func (s *AutomationService) validate(ctx context.Context, a *types.Automation) (
 	if a.Instruction == "" || len([]rune(a.Instruction)) > maxAutomationInstructionRune {
 		return nil, badAutomation("instruction is required, at most %d characters", maxAutomationInstructionRune)
 	}
-	if _, err := s.runnableAssistant(ctx); err != nil {
+	if _, err := s.runnableAssistant(ctx, a); err != nil {
 		return nil, apperrors.NewBadRequestError(err.Error())
 	}
 	if err := s.validateModel(ctx, a.ModelID, a.TenantID); err != nil {
 		return nil, apperrors.NewBadRequestError(err.Error())
+	}
+	if err := s.validateAgent(ctx, a.AgentID); err != nil {
+		return nil, err
+	}
+	if len(a.KnowledgeBaseIDs) > maxAutomationKBIDs {
+		return nil, badAutomation("knowledge_base_ids can name at most %d knowledge bases", maxAutomationKBIDs)
 	}
 	sched, err := automation.Parse(a.Trigger)
 	if err != nil {
@@ -383,14 +395,73 @@ func (s *AutomationService) validate(ctx context.Context, a *types.Automation) (
 	return sched, nil
 }
 
-// runnableAssistant loads the workspace assistant, the sole automation executor.
-// Tasks may ask it to delegate work to other agents through the instruction.
-func (s *AutomationService) runnableAssistant(ctx context.Context) (*types.CustomAgent, error) {
+// runnableAssistant resolves who executes the run: the automation's own agent
+// when one is configured, otherwise the workspace assistant. Custom agents are
+// not required to hold the operation catalog, so a quick-answer agent that a
+// user pointed at a fixed knowledge base works unattended.
+func (s *AutomationService) runnableAssistant(
+	ctx context.Context, a *types.Automation,
+) (*types.CustomAgent, error) {
+	if a != nil && a.AgentID != "" && a.AgentID != types.BuiltinWeKnoraAssistantID {
+		agent, err := s.agents.GetAgentByID(ctx, a.AgentID)
+		if err != nil || agent == nil {
+			return nil, errors.New("the automation's agent is unavailable in this workspace")
+		}
+		return agent, nil
+	}
 	assistant, err := s.agents.GetAgentByID(ctx, types.BuiltinWeKnoraAssistantID)
 	if err != nil || assistant == nil || !types.GrantsOperationCatalog(assistant) || !assistant.IsAgentMode() {
 		return nil, errors.New("the WeKnora assistant is unavailable in this workspace")
 	}
 	return assistant, nil
+}
+
+// maxAutomationKBIDs bounds how many knowledge bases one automation may
+// retrieve from; each id costs a scope check on every run.
+const maxAutomationKBIDs = 10
+
+// normalizeAutomationKBIDs trims, drops blanks and de-duplicates while keeping
+// the caller's order, so a saved automation never carries an id twice.
+func normalizeAutomationKBIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// validateAgent rejects an agent id that does not name an agent of this
+// workspace, instead of letting every run of the automation fail later.
+func (s *AutomationService) validateAgent(ctx context.Context, id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" || id == types.BuiltinWeKnoraAssistantID {
+		return nil
+	}
+	if s.agents == nil {
+		return badAutomation("agent_id requires the agent service")
+	}
+	agent, err := s.agents.GetAgentByID(ctx, id)
+	if err != nil || agent == nil {
+		return badAutomation("agent_id does not name an agent in this workspace")
+	}
+	switch agent.Config.AgentMode {
+	case types.AgentModeSmartReasoning, types.AgentModeQuickAnswer:
+	default:
+		return badAutomation("agent_id names an agent of unknown mode")
+	}
+	return nil
 }
 
 func (s *AutomationService) validateModel(ctx context.Context, id string, tenantID uint64) error {
@@ -756,7 +827,7 @@ type AutomationGrantCandidate struct {
 
 // binding is what a's standing grants are given under right now.
 func (s *AutomationService) binding(ctx context.Context, a *types.Automation) (string, error) {
-	agent, err := s.runnableAssistant(ctx)
+	agent, err := s.runnableAssistant(ctx, a)
 	if err != nil {
 		return "", err
 	}

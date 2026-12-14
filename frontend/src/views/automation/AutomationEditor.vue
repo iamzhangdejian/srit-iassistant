@@ -29,6 +29,31 @@
                 :placeholder="t('automation.editor.modelDefault')" @add-model="uiStore.openSettings('models', 'llm')" />
             </div>
           </div>
+          <div class="setting-row">
+            <div class="setting-info">
+              <label>{{ t('automation.editor.agent') }}</label>
+              <p class="desc">{{ t('automation.editor.agentHelp') }}</p>
+            </div>
+            <div class="setting-control">
+              <t-select v-model="form.agent_id" :loading="agentsLoading" clearable filterable
+                :placeholder="t('automation.editor.agentDefault')">
+                <t-option :value="''" :label="t('automation.editor.agentDefault')" />
+                <t-option v-for="a in selectableAgents" :key="a.id" :value="a.id" :label="a.name" />
+              </t-select>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info">
+              <label>{{ t('automation.editor.knowledgeBases') }}</label>
+              <p class="desc">{{ t('automation.editor.knowledgeBasesHelp') }}</p>
+            </div>
+            <div class="setting-control">
+              <t-select v-model="form.knowledge_base_ids" multiple clearable filterable
+                :loading="kbsLoading" :placeholder="t('automation.editor.knowledgeBasesPlaceholder')">
+                <t-option v-for="kb in knowledgeBases" :key="kb.id" :value="kb.id" :label="kb.name" />
+              </t-select>
+            </div>
+          </div>
           <div class="setting-row setting-row-vertical">
             <div class="setting-info">
               <label>{{ t('automation.fields.instruction') }}<span class="required">*</span></label>
@@ -294,6 +319,8 @@ import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
 import { useModalShell } from '@/composables/useModalShell'
+import { listAgents, BUILTIN_MAIN_ASSISTANT_ID } from '@/api/agent'
+import { listKnowledgeBases } from '@/api/knowledge-base'
 import {
   createAutomation,
   updateAutomation,
@@ -354,6 +381,8 @@ const navGroups = computed(() => [
 const blank = (): Required<Omit<AutomationInput, 'trigger' | 'limits' | 'description'>> => ({
   name: '',
   model_id: '',
+  agent_id: '',
+  knowledge_base_ids: [],
   instruction: '',
   session_mode: 'per_run',
   carry_last_result: false,
@@ -391,6 +420,35 @@ const clock = computed({
 
 const trigger = computed(() => triggerFromScheduleForm(schedule, timezone.value))
 
+// 可选的执行智能体：内置助手之外的自建智能体；停用与内置项不给选。
+const agents = ref<Array<{ id: string; name: string; is_builtin: boolean }>>([])
+const knowledgeBases = ref<Array<{ id: string; name: string }>>([])
+const agentsLoading = ref(false)
+const kbsLoading = ref(false)
+const selectableAgents = computed(() => agents.value
+  .filter((a) => !a.is_builtin && a.id !== BUILTIN_MAIN_ASSISTANT_ID))
+
+async function loadExecutors() {
+  if (!agents.value.length) {
+    agentsLoading.value = true
+    try {
+      const res = await listAgents()
+      agents.value = (res.data?.data || res.data || []) as any
+    } catch { /* 下拉留空，不影响保存（默认助手） */ } finally {
+      agentsLoading.value = false
+    }
+  }
+  if (!knowledgeBases.value.length) {
+    kbsLoading.value = true
+    try {
+      const res: any = await listKnowledgeBases()
+      knowledgeBases.value = res.data?.data || res.data || []
+    } catch { /* 同上 */ } finally {
+      kbsLoading.value = false
+    }
+  }
+}
+
 function close() {
   emit('update:visible', false)
 }
@@ -406,6 +464,7 @@ watch(() => props.visible, (open) => {
   const a = props.automation
   section.value = 'basic'
   Object.assign(form, blank())
+  void loadExecutors()
   Object.assign(schedule, defaultScheduleForm())
   timezone.value = browserTimezone()
   maxMinutes.value = 30
@@ -413,6 +472,8 @@ watch(() => props.visible, (open) => {
     Object.assign(form, {
       name: a.name,
       model_id: a.model_id || '',
+      agent_id: a.agent_id || '',
+      knowledge_base_ids: [...(a.knowledge_base_ids || [])],
       instruction: a.instruction,
       session_mode: a.session_mode,
       carry_last_result: a.carry_last_result,

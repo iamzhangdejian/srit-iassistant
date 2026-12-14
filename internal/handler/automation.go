@@ -46,6 +46,10 @@ type CreateAutomationRequest struct {
 	Description string `json:"description" extensions:"x-agent"`
 	// Optional chat model from model.list; empty follows the assistant default
 	ModelID string `json:"model_id" extensions:"x-agent"`
+	// Optional custom agent from agent.list; empty runs as the workspace assistant
+	AgentID string `json:"agent_id" extensions:"x-agent"`
+	// Knowledge bases to search each run; empty follows the agent's binding
+	KnowledgeBaseIDs []string `json:"knowledge_base_ids" extensions:"x-agent"`
 	// The task, sent as the user message of each run. May name now,
 	// last_run_at, last_success_at, run_id or automation_name inside double
 	// curly braces to have it filled in
@@ -71,7 +75,8 @@ type CreateAutomationRequest struct {
 
 func (r CreateAutomationRequest) patch() *types.AutomationPatch {
 	return &types.AutomationPatch{
-		Name: &r.Name, Description: &r.Description, ModelID: &r.ModelID, Instruction: &r.Instruction,
+		Name: &r.Name, Description: &r.Description, ModelID: &r.ModelID,
+		AgentID: &r.AgentID, KnowledgeBaseIDs: &r.KnowledgeBaseIDs, Instruction: &r.Instruction,
 		Trigger: &r.Trigger, SessionMode: &r.SessionMode, CarryLastResult: &r.CarryLastResult,
 		MisfirePolicy: &r.MisfirePolicy, OverlapPolicy: &r.OverlapPolicy, AccessLevel: &r.AccessLevel,
 		ApprovalTimeoutMinutes: &r.ApprovalTimeoutMinutes, Limits: &r.Limits, NotifyOnSuccess: &r.NotifyOnSuccess,

@@ -101,6 +101,12 @@ type Automation struct {
 	Enabled     bool   `json:"enabled"       gorm:"not null;default:true;index:idx_automations_due" extensions:"x-agent,x-agent-response"`
 	// ModelID overrides the assistant's chat model; empty follows the assistant default.
 	ModelID string `json:"model_id" gorm:"type:varchar(64);not null;default:''" extensions:"x-agent"`
+	// AgentID runs every run as that custom agent (its prompt, knowledge
+	// bases, tools); empty runs as the workspace assistant.
+	AgentID string `json:"agent_id" gorm:"type:varchar(36);not null;default:''" extensions:"x-agent"`
+	// KnowledgeBaseIDs scopes retrieval to these knowledge bases on every
+	// run; empty follows the agent's own knowledge binding.
+	KnowledgeBaseIDs []string `json:"knowledge_base_ids" gorm:"serializer:json;type:text;not null" extensions:"x-agent"`
 	// Instruction is the task, sent as the user message of each run after
 	// its variables are filled in.
 	Instruction string            `json:"instruction" gorm:"type:text;not null" extensions:"x-agent,x-agent-detail"`
@@ -201,6 +207,10 @@ type AutomationPatch struct {
 	Description *string `json:"description" extensions:"x-agent"`
 	// Optional chat model from model.list; empty follows the assistant default
 	ModelID *string `json:"model_id" extensions:"x-agent"`
+	// Optional custom agent from agent.list; empty runs as the workspace assistant
+	AgentID *string `json:"agent_id" extensions:"x-agent"`
+	// Knowledge bases to search each run; empty follows the agent's binding
+	KnowledgeBaseIDs *[]string `json:"knowledge_base_ids" extensions:"x-agent"`
 	// The task, sent as the user message of each run. May name now,
 	// last_run_at, last_success_at, run_id or automation_name inside double
 	// curly braces to have it filled in
