@@ -34,7 +34,10 @@ builtin_agents:
       temperature: 0.7
       max_completion_tokens: 0
       max_iterations: 50
-      kb_selection_mode: "all"
+      # 默认助手不预绑知识库：范围由用户在当前对话里选择（输入框的知识库胶囊）。
+      # 早先用 "all" 会让「新建对话」也把工作区全部知识库塞进系统提示，
+      # 模型于是自我介绍「已绑定 XXX」——看起来像会话继承了上一个对话的绑定。
+      kb_selection_mode: "selected"
       retrieve_kb_only_when_mentioned: false
       # 技能全开：办公文档（PPT/Word/Excel）由技能包提供，助手要先「看见」技能
       # 才能读到 SKILL.md 并调 shell_exec 执行生成脚本。没装技能时这一项无副作用。
@@ -359,9 +362,10 @@ builtin_agents:
       temperature: 0.3
       max_completion_tokens: 24576
       max_iterations: -1
-      # The workspace assistant can read the caller's accessible bases. Explicit
-      # mentions still narrow a turn; the current page is only contextual data.
-      kb_selection_mode: "all"
+      # v3.64：检索范围由当前对话决定——输入框里选了哪个库就只查哪个库，
+      # 没选就不检索。不再默认把调用者可读的全部知识库塞进系统提示，否则
+      # 新建对话也会自我介绍「已绑定 XXX」，看起来像继承了上一个会话。
+      kb_selection_mode: "selected"
       retrieve_kb_only_when_mentioned: false
       retain_retrieval_history: true
       # find_operations / run_operation and search_weknora_docs /

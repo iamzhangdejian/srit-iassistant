@@ -28,12 +28,19 @@ func TestAssistantPageContextDoesNotSelectKnowledgeScope(t *testing.T) {
 		name     string
 		kbIDs    []string
 		docIDs   []string
+		wantPage bool
 		tags     []types.TagScope
 		apiScope bool
 		wantKBs  []string
 		wantDocs []string
 	}{
-		{name: "page alone keeps workspace scope", wantKBs: []string{"doc-kb", "faq-kb", "notes-kb"}},
+		// v3.64：默认助手改为「只检索当前会话选中的知识库」。打开知识库页面
+		// 本身不再等于把工作区全部知识库塞进提示词。
+		// v3.64：默认助手改为「只检索当前会话选中的知识库」。打开某个知识库的
+		// 页面只选中这一个库，不再把工作区全部知识库塞进提示词。
+		// v3.64：默认助手只检索「本会话显式选中的库」。仅仅停留在某个知识库
+		// 页面不算选中——页面的「去对话」会把库作为显式 mention 带过来。
+		{name: "page alone selects nothing", wantKBs: []string{}},
 		{name: "explicit KB overrides page", kbIDs: []string{"faq-kb"}, wantKBs: []string{"faq-kb"}},
 		{
 			name: "explicit document stays narrow", docIDs: []string{"doc-2"},
@@ -44,7 +51,7 @@ func TestAssistantPageContextDoesNotSelectKnowledgeScope(t *testing.T) {
 			tags:    []types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-a"}}},
 			wantKBs: []string{"doc-kb"}, wantDocs: []string{"doc-1", "doc-3"},
 		},
-		{name: "API key still limits defaults", apiScope: true, wantKBs: []string{"faq-kb"}},
+		{name: "API key without explicit targets stays empty", apiScope: true, wantKBs: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newTagTargetSessionService()
@@ -76,10 +83,10 @@ func TestAssistantPageContextDoesNotSelectKnowledgeScope(t *testing.T) {
 			require.ElementsMatch(t, tc.wantKBs, cfg.SearchTargets.GetAllKnowledgeBaseIDs())
 			require.ElementsMatch(t, tc.wantDocs, cfg.KnowledgeIDs)
 			require.Empty(t, cfg.WritableKBIDs, "workspace visibility must not enable writes in read-only mode")
-			if len(tc.wantKBs) == 3 {
+			if tc.wantPage {
 				require.Equal(t, "notes-kb", cfg.PageContext.KnowledgeBaseID)
 			} else {
-				require.Nil(t, cfg.PageContext, "the page cannot add a KB outside the explicit/API scope")
+				require.Nil(t, cfg.PageContext, "页面不能扩大显式范围")
 			}
 
 			// An all-KB assistant with a narrowed turn must pass that resolved

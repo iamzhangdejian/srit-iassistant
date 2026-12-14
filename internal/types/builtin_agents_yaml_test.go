@@ -48,3 +48,25 @@ func TestBuiltinAgentsYAMLIsValid(t *testing.T) {
 		t.Fatalf("expected at least the three shipped job packs, got %d", experts)
 	}
 }
+
+// 回归（v3.64）：默认助手不能预绑「全部知识库」。
+//
+// 桌面版新建对话不再继承上一个对话的选择，所以如果默认助手仍是
+// kb_selection_mode=all，系统提示里会列出工作区所有知识库，模型张口就是
+// 「已绑定 XXX」——用户看到的正是这个错觉。这里把两个对话入口用的助手
+// 钉死在 selected。
+func TestDefaultAssistantsDoNotBindAllKnowledgeBases(t *testing.T) {
+	dir := filepath.Join("..", "..", "config")
+	if err := LoadBuiltinAgentsConfig(dir); err != nil {
+		t.Fatalf("LoadBuiltinAgentConfig: %v", err)
+	}
+	for _, id := range []string{BuiltinMainAssistantID, BuiltinWeKnoraAssistantID} {
+		agent := GetBuiltinAgent(id, 1)
+		if agent == nil {
+			t.Fatalf("%s not resolvable", id)
+		}
+		if mode := strings.TrimSpace(agent.Config.KBSelectionMode); mode == "all" {
+			t.Errorf("%s still uses kb_selection_mode=all: new chats would list every workspace KB", id)
+		}
+	}
+}
