@@ -269,3 +269,32 @@ func TestResolveWebSearchEnabled(t *testing.T) {
 	assert.True(t, resolveWebSearchEnabled(&types.QARequest{CustomAgent: agent(true), WebSearchEnabled: true}))
 	assert.True(t, resolveWebSearchEnabled(&types.QARequest{WebSearchEnabled: true}), "no agent keeps the switch")
 }
+
+// 岗位专家包不写 model_id（同一包要跟不同租户的模型走），选中它对话不能被
+// 当成「用户漏配模型」而拒绝。v3.61 之前这条路径会直接报
+// "chat model is not configured"。
+func TestResolveChatModelIDAllowsExpertPackFallback(t *testing.T) {
+	svc := &sessionService{
+		modelService: &stubModelService{
+			modelsByID: map[string]*types.Model{
+				"builtin-chat": {
+					ID:   "builtin-chat",
+					Type: types.ModelTypeKnowledgeQA,
+				},
+			},
+		},
+	}
+	req := &types.QARequest{
+		Session: &types.Session{},
+		CustomAgent: &types.CustomAgent{
+			ID:        "builtin-expert-contract",
+			IsBuiltin: true,
+		},
+		SummaryModelID: "builtin-chat",
+	}
+
+	modelID, _, err := svc.resolveChatModelID(context.Background(), req, nil, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "builtin-chat", modelID)
+}
