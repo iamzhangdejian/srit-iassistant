@@ -196,6 +196,29 @@ func TestPayloadValidate(t *testing.T) {
 	}
 }
 
+// v3.50：五个可解锁功能位必须被识别，且 HasFeature 逐项生效；
+// 同时钉住「旧码不含新位 → 新能力保持关闭」的兼容方向。
+func TestUnlockableFeaturesRoundTrip(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := basePayload(now)
+	p.Feat = []Feature{FeatureKB, FeatureChat, FeatureAgent, FeatureMCP, FeatureDataSource, FeatureAutomation, FeatureBrowser}
+	code := mustEncode(t, p)
+	got, err := Decode(code, testPub)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	for _, f := range p.Feat {
+		if !got.Payload.HasFeature(f) {
+			t.Errorf("feature %q lost in round-trip", f)
+		}
+	}
+	// 老码（只有 kb+chat）不应顺带打开智能体。
+	old := basePayload(now)
+	if old.HasFeature(FeatureAgent) {
+		t.Fatal("a license without the agent bit must not unlock agents")
+	}
+}
+
 func TestFingerprintStableAcrossOrder(t *testing.T) {
 	a := Fingerprint([]string{macWiFi, macWired})
 	b := Fingerprint([]string{macWired, macWiFi})
