@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/license"
+	"github.com/Tencent/WeKnora/internal/licenser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -71,6 +73,12 @@ func NewScheduler(
 // Start loads all active data sources from the database and registers their
 // cron schedules. Then starts the cron runner in the background.
 func (s *Scheduler) Start(ctx context.Context) error {
+	// 授权收紧（v3.51）：没有 datasource 位时不再为历史配置起 cron。
+	// 只挡接口不够——已配置的数据源会在后台继续同步，等于「授权过期仍在联网」。
+	if !licenser.FeatureGranted(license.FeatureDataSource) {
+		logger.Infof(ctx, "[Scheduler] datasource feature not granted, skip scheduled sync")
+		return nil
+	}
 	dataSources, err := s.dsRepo.FindActive(ctx)
 	if err != nil {
 		return fmt.Errorf("load active data sources: %w", err)

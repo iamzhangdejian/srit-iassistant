@@ -18,6 +18,9 @@ var DeploymentCapabilityKeys = []string{
 	"integrations.api",
 	"integrations.mcpserver",
 	"settings.mcp",
+	// v3.52：数据源同步与定时自动化随授权位打开（默认关闭）。
+	"settings.datasource",
+	"settings.automation",
 	"settings.websearch",
 	"settings.vectorstore",
 	"settings.storage",
@@ -47,13 +50,17 @@ type DeploymentCapabilitiesData struct {
 
 // DeploymentFeatureAvailability mirrors injected backend handlers/services.
 type DeploymentFeatureAvailability struct {
-	Organizations         bool
-	Agents                bool
-	IM                    bool
-	Embed                 bool
-	API                   bool
-	MCPServer             bool
-	MCP                   bool
+	Organizations bool
+	Agents        bool
+	IM            bool
+	Embed         bool
+	API           bool
+	MCPServer     bool
+	MCP           bool
+	// DataSource 第三方数据源同步（含网页爬虫类数据源）。由授权位 datasource 打开。
+	DataSource bool
+	// Automation 多步骤工作流 / 定时自动化。由授权位 automation 打开。
+	Automation            bool
 	WebSearch             bool
 	VectorStore           bool
 	Storage               bool
@@ -134,6 +141,8 @@ func BuildDeploymentCapabilities(
 			"integrations.api":                 supportedDeploymentCapability(available.API),
 			"integrations.mcpserver":           supportedDeploymentCapability(available.MCPServer),
 			"settings.mcp":                     supportedDeploymentCapability(available.MCP),
+			"settings.datasource":              supportedDeploymentCapability(available.DataSource),
+			"settings.automation":              supportedDeploymentCapability(available.Automation),
 			"settings.websearch":               supportedDeploymentCapability(available.WebSearch),
 			"settings.vectorstore":             supportedDeploymentCapability(available.VectorStore),
 			"settings.storage":                 supportedDeploymentCapability(available.Storage),

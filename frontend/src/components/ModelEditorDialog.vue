@@ -1201,7 +1201,7 @@ const applyDiscoveredModel = () => {
   // 复用目录钩子：名字正好是内置目录里的模型时，照样补齐上下文窗口等参数，
   // 效果与手工输入完全一致。
   handleCatalogModelChange(picked)
-  if (!formData.value.displayName.trim()) formData.value.displayName = picked
+  if (!formData.value.displayName?.trim()) formData.value.displayName = picked
   modelPickerVisible.value = false
 }
 

@@ -561,7 +561,7 @@
       </div>
 
       <!-- 数据源管理（仅编辑模式） -->
-      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'datasource'" class="section">
+      <div v-if="editorMode === 'edit' && activeKbId && dsSupported && currentSection === 'datasource'" class="section">
         <DataSourceSettings :kb-id="activeKbId" @count="dsCount = $event" />
       </div>
 
@@ -675,6 +675,7 @@ import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
 import KBShareSettings from './settings/KBShareSettings.vue'
 import DataSourceSettings from './settings/DataSourceSettings.vue'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import KBQualityEval from './settings/KBQualityEval.vue'
 import KBDirSync from './settings/KBDirSync.vue'
@@ -684,6 +685,10 @@ import AssistantActionButton from '@/components/assistant/AssistantActionButton.
 
 const uiStore = useUIStore()
 const authStore = useAuthStore()
+// 数据源是授权能力（v3.51）：没有 datasource 位时连入口都不出现，
+// 否则用户点进去只会看到一串 404。
+const deploymentCapabilities = useDeploymentCapabilitiesStore()
+const dsSupported = computed(() => deploymentCapabilities.isSupported('settings.datasource'))
 const chatResources = useChatResourcesStore()
 const editorResources = useEditorResourcesStore()
 const { t, te } = useI18n()
@@ -743,6 +748,9 @@ const onKbEditorFocusSection = (event: Event) => {
 
 onMounted(() => {
   window.addEventListener(KB_EDITOR_FOCUS_SECTION_EVENT, onKbEditorFocusSection)
+  // 能力清单可能还没拉回来（比如从深链直接打开编辑器），这里补一次；
+  // 失败时 store 内部 fail-open，不会把入口误关。
+  void deploymentCapabilities.ensureLoaded()
 })
 
 onBeforeUnmount(() => {
@@ -855,7 +863,9 @@ const navItems = computed(() => {
       { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') }
     )
     if (editorMode.value === 'edit' && activeKbId.value) {
-      items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
+      if (dsSupported.value) {
+        items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
+      }
     }
   }
   if (editorMode.value === 'edit' && activeKbId.value) {

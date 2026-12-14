@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/automation"
+	"github.com/Tencent/WeKnora/internal/license"
+	"github.com/Tencent/WeKnora/internal/licenser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
@@ -43,6 +45,11 @@ func (s *AutomationService) Start(ctx context.Context) {
 }
 
 func (s *AutomationService) tick(ctx context.Context) {
+	// 授权收紧（v3.52）：没有 automation 位时不再认领到期任务。
+	// 定时任务无人值守，是最容易在「授权过期」后继续干活的一条路径。
+	if !licenser.FeatureGranted(license.FeatureAutomation) {
+		return
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Errorf(ctx, "Automation scheduler panicked: %v", r)

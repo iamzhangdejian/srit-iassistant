@@ -6,6 +6,8 @@ export const DEPLOYMENT_CAPABILITY_KEYS = [
   'integrations.api',
   'integrations.mcpserver',
   'settings.mcp',
+  'settings.datasource',
+  'settings.automation',
   'settings.websearch',
   'settings.vectorstore',
   'settings.storage',

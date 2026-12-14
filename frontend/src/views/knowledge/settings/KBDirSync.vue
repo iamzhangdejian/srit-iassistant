@@ -31,7 +31,7 @@ async function load() {
   loading.value = true
   try {
     const res = await listSyncDirs(props.kbId)
-    dirs.value = res.data || []
+    dirs.value = res || []
   } catch (err: any) {
     MessagePlugin.error(err?.message || t('knowledgeEditor.dirsync.loadFail'))
   } finally {

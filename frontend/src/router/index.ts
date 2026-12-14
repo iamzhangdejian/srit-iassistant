@@ -158,7 +158,7 @@ const router = createRouter({
           path: "automations/:automationId?",
           name: "automationList",
           component: () => import("../views/automation/AutomationList.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'settings.automation' }
         },
         {
           path: "agents",

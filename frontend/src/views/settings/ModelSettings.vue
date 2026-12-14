@@ -547,14 +547,15 @@ const contextWindowTitle = (tokens?: number) => {
 
 const emptyHint = computed(() => {
   if (activeTypeFilter.value === 'all') return t('modelSettings.chat.empty')
-  const map: Record<ModelType, string> = {
+  // TTS 还没有独立的空态文案（v3.38 新类型），回落到通用空态。
+  const map: Partial<Record<ModelType, string>> = {
     chat: t('modelSettings.chat.empty'),
     embedding: t('modelSettings.embedding.empty'),
     rerank: t('modelSettings.rerank.empty'),
     vllm: t('modelSettings.vllm.empty'),
     asr: t('modelSettings.asr.empty')
   }
-  return map[activeTypeFilter.value as ModelType]
+  return map[activeTypeFilter.value as ModelType] ?? t('modelSettings.chat.empty')
 })
 
 // 加载模型列表
@@ -916,13 +917,14 @@ const copyModel = async (_type: ModelType, modelId: string) => {
 }
 
 // 获取后端模型类型
-function getModelType(type: ModelType): 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR' {
+function getModelType(type: ModelType): 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR' | 'TTS' {
   const typeMap = {
     chat: 'KnowledgeQA' as const,
     embedding: 'Embedding' as const,
     rerank: 'Rerank' as const,
     vllm: 'VLLM' as const,
-    asr: 'ASR' as const
+    asr: 'ASR' as const,
+    tts: 'TTS' as const
   }
   return typeMap[type]
 }

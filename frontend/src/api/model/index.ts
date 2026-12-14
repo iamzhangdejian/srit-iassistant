@@ -51,7 +51,8 @@ export interface ModelConfig {
   tenant_id?: number;
   name: string;
   display_name?: string;
-  type: 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR';
+  // TTS 自 v3.38 起是可选类型；后端 types.ModelTypeTTS = "TTS"。
+  type: 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR' | 'TTS';
   source: 'local' | 'remote';
   description?: string;
   parameters: {
