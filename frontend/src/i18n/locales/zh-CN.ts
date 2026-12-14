@@ -4566,6 +4566,9 @@ export default {
   },
   chat: {
     expertPack: {
+        answeringAs: '以「{name}」身份回答',
+        activeHint: '本次会话的提问会带上该专家的角色提示与工具范围；切换后只影响之后的新提问。',
+        messageTagHint: '岗位专家包',
       placeholder: '选择岗位专家',
       default: '默认助手',
       hint: '选中后本会话按该岗位的提示与工具执行',

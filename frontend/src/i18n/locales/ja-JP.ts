@@ -4566,6 +4566,9 @@ export default {
   },
   chat: {
     expertPack: {
+        answeringAs: '「{name}」として回答中',
+        activeHint: 'このセッションの質問にはその専門家のロールプロンプトとツール範囲が付きます。切り替えは以降の質問にのみ影響します。',
+        messageTagHint: '職種エキスパートパック',
       placeholder: '職種エキスパートを選択',
       default: '既定のアシスタント',
       hint: '選択するとこの会話はその職種の指示とツールで実行されます',

@@ -4616,6 +4616,9 @@ export default {
   },
   chat: {
     expertPack: {
+        answeringAs: 'Answering as {name}',
+        activeHint: "Questions in this session carry that expert's role prompt and tool scope. Switching only affects later questions.",
+        messageTagHint: 'Expert pack',
       placeholder: 'Pick a specialist',
       default: 'Default assistant',
       hint: "This session follows the specialist's prompt and tools",

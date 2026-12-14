@@ -13,7 +13,7 @@
                 <t-select :model-value="selectedExpertId" size="small" filterable
                     :placeholder="t('chat.expertPack.placeholder')" :title="t('chat.expertPack.hint')"
                     @update:model-value="onExpertChange">
-                    <t-option :value="BUILTIN_MAIN_ASSISTANT_ID" :label="t('chat.expertPack.default')" />
+                    <t-option :value="DEFAULT_ASSISTANT_OPTION" :label="t('chat.expertPack.default')" />
                     <t-option-group v-if="expertPacks.length" :label="t('chat.expertPack.roleGroup')">
                         <t-option v-for="p in expertPacks" :key="p.id" :value="p.id"
                             :label="`${p.avatar || ''} ${p.name}`.trim()" />
@@ -25,6 +25,14 @@
                          否则用户只能看到专家包，会以为「自建的智能体用不上」。 -->
                     <t-option v-else :value="CREATE_AGENT_OPTION" :label="t('chat.expertPack.mineEmpty')" />
                 </t-select>
+            </div>
+            <!-- 选中岗位专家时，在当前会话里持续提示「这一轮是谁在答」，
+                 否则用户只能从下拉框的位置猜，切走之后更分不清。 -->
+            <div v-if="selectedExpertLabel" class="chat-expert-active" :title="t('chat.expertPack.activeHint')">
+                <span class="chat-expert-active__dot" aria-hidden="true"></span>
+                <span class="chat-expert-active__text">
+                    {{ t('chat.expertPack.answeringAs', { name: selectedExpertLabel }) }}
+                </span>
             </div>
             <div v-if="!sandboxPanel.visible.value" class="sandbox-header-toggle">
                 <t-tooltip placement="bottom">
@@ -147,6 +155,10 @@
                                 class="message-row"
                                 :class="{ 'is-jump-target': jumpedMessageId === session.id }"
                                 :data-message-id="session.id || undefined">
+                                <div v-if="assistantAgentLabel(session)" class="chat-msg-agent-tag">
+                                    <span class="chat-msg-agent-tag__name">{{ assistantAgentLabel(session) }}</span>
+                                    <span class="chat-msg-agent-tag__hint">{{ t('chat.expertPack.messageTagHint') }}</span>
+                                </div>
                                 <botmsg :content="session.content" :session="session" :session-id="session_id"
                                     :user-query="getUserQuery(index)" @scroll-bottom="scrollToBottom"
                                     :isFirstEnter="isFirstEnter" :embeddedMode="embeddedMode"
@@ -375,8 +387,37 @@ const expertPacks = ref([]);
 // 现在与专家包并列出现在顶部下拉里，发消息时按同样的白名单校验。
 // 本文件是纯 JS 的 <script setup>，不要写 TS 注解；元素形如 { id, name, avatar, is_builtin }。
 const myAgents = ref([]);
-const selectedExpertId = ref(localStorage.getItem(EXPERT_PACK_STORAGE_KEY) || BUILTIN_MAIN_ASSISTANT_ID);
+/** 下拉里的「默认助手」选项值：不指定 agent_id，由后端用产品主助手（v3.62）。 */
+const DEFAULT_ASSISTANT_OPTION = '__default_assistant__';
+const selectedExpertId = ref(localStorage.getItem(EXPERT_PACK_STORAGE_KEY) || DEFAULT_ASSISTANT_OPTION);
 const assistantCount = computed(() => 1 + expertPacks.value.length + myAgents.value.length);
+/** 顶部提示条文案：只在真的选了专家时出现，默认助手保持安静。 */
+const selectedExpertLabel = computed(() => {
+    const id = selectedExpertId.value;
+    if (!id || id === DEFAULT_ASSISTANT_OPTION) return '';
+    const pack = expertPacks.value.find((p) => p.id === id);
+    if (pack) return `${pack.avatar || ''} ${pack.name}`.trim();
+    const mine = myAgents.value.find((a) => a.id === id);
+    return mine ? mine.name : '';
+});
+
+function lookupAssistantName(id) {
+    if (!id) return '';
+    const pack = expertPacks.value.find((p) => p.id === id);
+    if (pack) return `${pack.avatar || ''} ${pack.name}`.trim();
+    const mine = myAgents.value.find((a) => a.id === id);
+    return mine ? mine.name : '';
+}
+
+/**
+ * 每条回答标注实际执行者：消息行上带 agent_id，切换过专家之后回看历史也能分清
+ * 哪几轮是专家答的。默认助手的轮次不标注，避免每条都挂一个无信息量的标签。
+ */
+function assistantAgentLabel(message) {
+    const id = message?.agent_id;
+    if (!id || id === BUILTIN_MAIN_ASSISTANT_ID) return '';
+    return lookupAssistantName(id);
+}
 /** 本次会话里真实可用的助手 ID 集合，发消息前用它兜底。 */
 const knownAssistantIds = computed(() => [
     BUILTIN_MAIN_ASSISTANT_ID,
@@ -391,7 +432,13 @@ function onExpertChange(value) {
         router.push('/platform/agents');
         return;
     }
-    const id = typeof value === 'string' ? value : BUILTIN_MAIN_ASSISTANT_ID;
+    const id = typeof value === 'string' ? value : DEFAULT_ASSISTANT_OPTION;
+    if (id === DEFAULT_ASSISTANT_OPTION) {
+        selectedExpertId.value = DEFAULT_ASSISTANT_OPTION;
+        lastAssistantKey = DEFAULT_ASSISTANT_OPTION;
+        try { localStorage.removeItem(EXPERT_PACK_STORAGE_KEY); } catch { /* 隐私模式 */ }
+        return;
+    }
     const resolved = resolveAssistantId(id, knownAssistantIds.value, BUILTIN_MAIN_ASSISTANT_ID);
     selectedExpertId.value = resolved;
     lastAssistantKey = resolved;
@@ -420,6 +467,11 @@ watch(
     () => useSettingsStoreInstance.settings.selectedAgentId,
     (agentId) => {
         if (!agentId || agentId === lastAssistantKey) return;
+        if (agentId === BUILTIN_MAIN_ASSISTANT_ID) {
+            selectedExpertId.value = DEFAULT_ASSISTANT_OPTION;
+            lastAssistantKey = DEFAULT_ASSISTANT_OPTION;
+            return;
+        }
         if (resolveAssistantId(agentId, knownAssistantIds.value, '') === agentId) {
             selectedExpertId.value = agentId;
             lastAssistantKey = agentId;
@@ -1755,9 +1807,13 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     // 桌面版默认是智研助手；用户在顶部选了岗位专家包时改用该包的内置智能体 ID。
     // 只认本次会话里加载出来的包（白名单校验），不直接用 localStorage 里的任意字符串——
     // 历史值可能指向已废弃的 builtin-quick-answer（RAG 管线，无写文件能力）。
+    // 默认助手代表「不指定」：请求里不带 agent_id，由后端解析产品主助手；
+    // 只有用户显式选了岗位专家/自建智能体才把 id 带上去。
     const selectedAgentId = props.embeddedMode
         ? props.agentId
-        : resolveAssistantId(selectedExpertId.value, knownAssistantIds.value, BUILTIN_MAIN_ASSISTANT_ID);
+        : (selectedExpertId.value === DEFAULT_ASSISTANT_OPTION
+            ? ''
+            : resolveAssistantId(selectedExpertId.value, knownAssistantIds.value, ''));
     const selectedAgentSourceTenantId = undefined;
 
     // Images are unified with the attachment pipeline: on the authenticated web
@@ -2132,8 +2188,13 @@ onMounted(async () => {
         expertPacks.value = await listExpertPacks();
         myAgents.value = await loadMyAgents();
         const known = [BUILTIN_MAIN_ASSISTANT_ID, ...expertPacks.value.map((p) => p.id), ...myAgents.value.map((a) => a.id)];
-        if (resolveAssistantId(selectedExpertId.value, known, BUILTIN_MAIN_ASSISTANT_ID) !== selectedExpertId.value) {
-            selectedExpertId.value = BUILTIN_MAIN_ASSISTANT_ID;
+        // 旧版本把「默认助手」存成了 builtin-main-assistant，这里折回「不指定」。
+        if (selectedExpertId.value === BUILTIN_MAIN_ASSISTANT_ID) {
+            selectedExpertId.value = DEFAULT_ASSISTANT_OPTION;
+        }
+        if (selectedExpertId.value !== DEFAULT_ASSISTANT_OPTION &&
+            resolveAssistantId(selectedExpertId.value, known, '') !== selectedExpertId.value) {
+            selectedExpertId.value = DEFAULT_ASSISTANT_OPTION;
         }
     }
     messagesList.splice(0);
@@ -2324,6 +2385,54 @@ onBeforeRouteUpdate((to, from, next) => {
     box-sizing: border-box;
     border-bottom: 1px solid var(--td-component-stroke);
     background: var(--td-bg-color-container);
+}
+
+/* 选中专家后的常驻提示：让「这轮是谁在答」在输入区一直可见。 */
+.chat-expert-active {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    max-width: 220px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--td-brand-color-light);
+    color: var(--td-brand-color);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.chat-expert-active__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.chat-expert-active__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 每条专家回答上的执行者标签，默认助手的轮次不渲染。 */
+.chat-msg-agent-tag {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0 0 4px 2px;
+    font-size: 12px;
+    color: var(--td-text-color-secondary);
+}
+
+.chat-msg-agent-tag__name {
+    font-weight: 600;
+    color: var(--td-text-color-primary);
+}
+
+.chat-msg-agent-tag__hint {
+    color: var(--td-text-color-placeholder);
 }
 
 .chat-expert-select {

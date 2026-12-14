@@ -4566,6 +4566,9 @@ export default {
   },
   chat: {
     expertPack: {
+        answeringAs: '{name}(으)로 답변 중',
+        activeHint: '이 세션의 질문에는 해당 전문가의 역할 프롬프트와 도구 범위가 적용됩니다. 전환은 이후 질문에만 영향을 줍니다.',
+        messageTagHint: '직무 전문가 팩',
       placeholder: '직무 전문가 선택',
       default: '기본 어시스턴트',
       hint: '선택하면 이 대화는 해당 직무의 지시와 도구로 실행됩니다',

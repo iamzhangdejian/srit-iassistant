@@ -1183,6 +1183,14 @@ func (h *Handler) AgentQA(c *gin.Context) {
 	// got blanked but isAgentEnabled stayed true — usually after a
 	// cross-tenant switch where the previously selected agent is no
 	// longer visible.
+	// OEM: 对话页的「默认助手」不再指定 agent_id（请求里干脆不带），
+	// 这里补成产品内置的主助手，而不是把用户挡在 400 上。
+	if agentModeEnabled && reqCtx.customAgent == nil && strings.TrimSpace(request.AgentID) == "" {
+		if def, _, _ := h.resolveAgent(reqCtx.ctx, c, types.BuiltinMainAssistantID, 0); def != nil {
+			reqCtx.customAgent = def
+		}
+	}
+
 	if agentModeEnabled && reqCtx.customAgent == nil {
 		logger.Warnf(reqCtx.ctx,
 			"Agent mode requested without a resolvable agent_id, rejecting; session=%s, request.AgentID=%q",
