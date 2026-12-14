@@ -13,6 +13,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/collaboration"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/license"
+	"github.com/Tencent/WeKnora/internal/licenser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
@@ -616,6 +618,17 @@ func (s *sessionService) buildAgentConfig(
 	// is off.
 	if req.SharedAgentReadOnly && agentConfig.MCPSelectionMode == "" {
 		agentConfig.MCPSelectionMode = "none"
+	}
+	// 授权收紧（v3.51）：MCP 的管理接口由 HTTP 闸门挡，但工具调用发生在
+	// 进程内，闸门看不见。没有 mcp 功能位（含过期降级）时这里直接摘掉工具，
+	// 避免出现「设置页 403、对话还在调外部服务」。
+	if !licenser.FeatureGranted(license.FeatureMCP) {
+		agentConfig.MCPSelectionMode = "none"
+		agentConfig.MCPServices = nil
+	}
+	// 同样的道理适用于本机浏览器：它是本进程直接驱动外部浏览器。
+	if !licenser.FeatureGranted(license.FeatureBrowser) {
+		agentConfig.LocalBrowserEnabled = false
 	}
 
 	// Falls back to global configuration if no specific timeout is set for the agent.

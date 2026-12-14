@@ -125,8 +125,11 @@ func (s *Service) Status() license.Evaluation {
 	if s.cached.State == "" {
 		// 未走 NewService / NewFailed 的零值：按「未初始化」处理，
 		// 不要把它当成 valid。
-		return license.Evaluation{State: license.StateMissing, Reason: "授权服务未初始化"}
+		ev := license.Evaluation{State: license.StateMissing, Reason: "授权服务未初始化"}
+		publish(ev)
+		return ev
 	}
+	publish(s.cached)
 	return s.cached
 }
 
