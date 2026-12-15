@@ -383,7 +383,7 @@ const navGroups = computed<SettingsModalNavGroup[]>(() => {
   const groups: SettingsModalNavGroup[] = [
     {
       key: 'content',
-      title: t('agentEditor.navGroups.basic'),
+      label: t('agentEditor.navGroups.basic'),
       items: [
         { key: 'basic', label: t('agent.editor.basicInfo'), icon: 'info-circle' },
         { key: 'prompts', label: t('settings.expertPacks.fieldPrompt'), icon: 'file-paste' },
@@ -391,7 +391,7 @@ const navGroups = computed<SettingsModalNavGroup[]>(() => {
     },
     {
       key: 'capability',
-      title: t('agentEditor.navGroups.capability'),
+      label: t('agentEditor.navGroups.capability'),
       items: [
         { key: 'knowledge', label: t('agent.editor.knowledgeConfig'), icon: 'folder' },
         { key: 'tools', label: t('settings.expertPacks.fieldTools'), icon: 'tools' },
@@ -399,7 +399,7 @@ const navGroups = computed<SettingsModalNavGroup[]>(() => {
     },
     {
       key: 'tuning',
-      title: t('settings.expertPacks.navTuning'),
+      label: t('settings.expertPacks.navTuning'),
       items: [{ key: 'advanced', label: t('settings.expertPacks.advancedShort'), icon: 'setting' }],
     },
   ]
