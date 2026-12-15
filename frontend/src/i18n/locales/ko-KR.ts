@@ -8839,6 +8839,11 @@ export default {
     nameRequired: '프로젝트 이름을 입력하세요',
     updateFailed: '프로젝트를 업데이트하지 못했습니다. 잠시 후 다시 시도하세요.',
     pickFirst: '왼쪽 사이드바의 프로젝트에서 새 대화를 시작하세요',
+    temporary: '임시 대화',
+    createFromPicker: '로컬 폴더로 프로젝트 만들기',
+    skip: '프로젝트 없이 바로 질문(임시 대화)',
+    optionalHint: '프로젝트는 선택 사항입니다. 바로 질문하면 왼쪽 「최근 대화」에 「임시 대화」로 표시됩니다.',
+    temporaryBadge: '임시 대화',
     newSession: '새 대화'
   },
   resourceSort: {

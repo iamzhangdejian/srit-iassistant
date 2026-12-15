@@ -8839,6 +8839,11 @@ export default {
     nameRequired: 'プロジェクト名を入力してください',
     updateFailed: 'プロジェクトの更新に失敗しました。後でもう一度お試しください。',
     pickFirst: '左側の「プロジェクト」から会話を開始してください',
+    temporary: '一時チャット',
+    createFromPicker: 'ローカルフォルダからプロジェクトを作成',
+    skip: 'プロジェクトを選ばずにそのまま質問（一時チャット）',
+    optionalHint: 'プロジェクトは任意です。すぐに質問すると「一時チャット」として左側の「最近の会話」に並びます。',
+    temporaryBadge: '一時チャット',
     newSession: '新しい会話'
   },
   resourceSort: {

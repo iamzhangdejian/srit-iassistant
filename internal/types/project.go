@@ -48,6 +48,9 @@ var (
 	// composer no longer offers a project switcher, so every create call must
 	// name a project (directly or through its directory); silently filing the
 	// session under the workspace default would mix unrelated contexts.
+	// Deprecated（v3.66）：新建会话不再要求必须选项目，ResolveForSession
+	// 返回 (nil, nil) 表示一次性会话。这个错误值保留着，是为了让还在旧版
+	// 客户端里缓存的前端逻辑继续编译、也为了审计遗留引用。
 	ErrProjectRequired = errors.New("请先选择一个项目，再开始对话")
 )
 

@@ -636,6 +636,11 @@ export default {
     nameRequired: 'Project name is required',
     updateFailed: 'Could not update the project. Please try again.',
     pickFirst: 'Start a session from a project in the sidebar',
+    temporary: 'Temporary chat',
+    createFromPicker: 'Create a project from a local folder',
+    skip: 'Ask without a project (temporary chat)',
+    optionalHint: 'A project is optional — asking right away creates a one-off chat under “Recent” in the sidebar.',
+    temporaryBadge: 'One-off chat',
     newSession: 'New session'
   },
   menu: {

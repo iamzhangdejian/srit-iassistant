@@ -8839,6 +8839,11 @@ export default {
     nameRequired: '專案名稱不能為空',
     updateFailed: '更新專案失敗，請稍後再試',
     pickFirst: '請從左側「專案」中新建會話',
+    temporary: '臨時對話',
+    createFromPicker: '選擇本機目錄建立專案',
+    skip: '不關聯專案，直接提問（臨時對話）',
+    optionalHint: '專案可不選：直接提問會作為「臨時對話」出現在左側「最近對話」。',
+    temporaryBadge: '臨時對話',
     newSession: '新建會話'
   },
   resourceSort: {

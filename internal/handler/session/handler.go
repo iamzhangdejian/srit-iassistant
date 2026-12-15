@@ -233,22 +233,15 @@ func (h *Handler) CreateSession(c *gin.Context) {
 	// (sessions.host_workspace_dir) and the authorization chain is unchanged.
 	//
 	// Precedence inside the service: explicit project_id → the project that
-	// already owns ProjectDir. There is deliberately no default fallback: a
-	// session must name its project, otherwise it would be filed under a
-	// directory the user never picked.
+	// already owns ProjectDir. Neither one means the session is a standalone
+	// ask (v3.66): it is not filed under any directory the user never picked,
+	// it just lives in the sidebar's "recent" list with no workspace dir.
 	projectID := ""
 	if h.projectService != nil {
 		project, err := h.projectService.ResolveForSession(
 			ctx, tenantID.(uint64), request.ProjectID, hostDir,
 		)
 		if err != nil {
-			// ErrProjectRequired is a client error (missing selection), not a
-			// server fault; surface it as 400 so the composer can show the
-			// "pick a project first" hint instead of a generic failure.
-			if stderrors.Is(err, types.ErrProjectRequired) {
-				_ = c.Error(errors.NewBadRequestError(types.ErrProjectRequired.Error()))
-				return
-			}
 			_ = c.Error(err)
 			return
 		}

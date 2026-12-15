@@ -9,6 +9,10 @@
     }">
         <div v-if="!embeddedMode" class="chat-topbar">
             <ChatHeader :session="currentSession" />
+            <!-- 没挂项目的会话 = 一次性提问：把「临时对话」说出来，
+                 否则用户回看侧栏「最近对话」时分不清它和项目会话的区别。 -->
+            <span v-if="isTemporarySession" class="chat-temporary-badge"
+                :title="t('project.optionalHint')">{{ t('project.temporaryBadge') }}</span>
             <div v-if="assistantCount > 1" class="chat-expert-select">
                 <t-select :model-value="selectedExpertId" size="small" filterable
                     :placeholder="t('chat.expertPack.placeholder')" :title="t('chat.expertPack.hint')"
@@ -669,6 +673,13 @@ const inputFieldRef = ref();
 const sandboxPanelRef = ref();
 const created_at = ref('');
 const limit = ref(20);
+/** 没有项目归属的会话就是一次性问答（v3.66），顶栏挂个标识。 */
+const isTemporarySession = computed(() => {
+    const session = currentSession.value;
+    if (!session || embeddedMode || isAutomationSession.value) return false;
+    return !session.project_id;
+});
+
 const messagesList = reactive([]);
 provide(childAgentTaskLookupKey, task => findChildAgentTask(messagesList, task));
 const promptDock = providePromptDock(messagesList);
@@ -2427,6 +2438,17 @@ onBeforeRouteUpdate((to, from, next) => {
 }
 
 /* 每条专家回答上的执行者标签，默认助手的轮次不渲染。 */
+.chat-temporary-badge {
+    flex: none;
+    padding: 1px 8px;
+    border: 1px dashed var(--td-component-stroke);
+    border-radius: 999px;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-xs, 12px);
+    line-height: 18px;
+    white-space: nowrap;
+}
+
 .chat-msg-agent-tag {
     display: inline-flex;
     align-items: baseline;

@@ -300,8 +300,15 @@ func (s *ProjectService) ClearDefault(ctx context.Context, tenantID uint64) erro
 //  1. explicitProjectID, when the caller passed project_id;
 //  2. otherwise the project that already owns hostDir, so a session created
 //     from the old "open folder" flow still lands under the right project;
-//  3. otherwise ErrProjectRequired — a session is never created without an
-//     explicit project choice.
+//  3. otherwise (nil, nil) — a standalone session with no project (v3.66).
+//
+// Rule 3 used to return ErrProjectRequired. That was relaxed on purpose: the
+// sidebar's "对话问答" entry is a one-off ask and must not force the user to
+// pick a project first. Such sessions carry no project_id and no
+// host_workspace_dir; the sidebar files them under "recent" and the sandbox
+// falls back to the session's own temporary directory. A client that is still
+// mid-pick is filtered by the composer before it ever posts here, so no real
+// pick is silently swallowed.
 //
 // Rule 3 used to fall back to the workspace default. That was removed on
 // purpose: the composer no longer offers a project switcher, so a silent
@@ -331,7 +338,11 @@ func (s *ProjectService) ResolveForSession(
 			return project, nil
 		}
 	}
-	return nil, types.ErrProjectRequired
+	// 没选项目也不是错误（v3.66）：从侧栏「对话问答」直接进来就是一次性提问。
+	// 这类会话 project_id 与 host_workspace_dir 都是空的，侧栏把它们归到
+	// 「最近对话」，沙箱以会话自己的临时目录为准。仍在挑项目时，前端会先拦住
+	// 空发送，所以这里放行不会让用户在项目目录之间串上下文。
+	return nil, nil
 }
 
 // ApproveDir checks a raw directory against the picker-authorised list and

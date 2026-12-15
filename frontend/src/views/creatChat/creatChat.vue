@@ -59,6 +59,9 @@
                 <div v-else-if="hostSandboxEnabled && projectsReady" class="project-dir-bar is-empty">
                     <div class="project-picker">
                         <p class="project-picker__hint">{{ t('project.pickFirst') }}</p>
+                        <!-- v3.66：项目不是必选项。不选也能直接提问，会话落在
+                             侧栏「最近对话」，标为临时对话；选了就挂到项目下。 -->
+                        <p class="project-picker__subhint">{{ t('project.optionalHint') }}</p>
                         <div v-if="projectStore.projects.length" class="project-picker__list">
                             <button v-for="project in projectStore.projects" :key="project.id" type="button"
                                 class="project-picker__item" :title="project.host_dir"
@@ -68,9 +71,15 @@
                                 <span v-if="project.is_default" class="project-picker__badge">{{ t('project.default') }}</span>
                             </button>
                         </div>
-                        <button v-else type="button" class="project-picker__create" @click="createProjectThenStart">
-                            {{ t('project.createFirst') }}
-                        </button>
+                        <div class="project-picker__actions">
+                            <button v-if="!projectStore.projects.length" type="button" class="project-picker__create"
+                                @click="createProjectThenStart">
+                                {{ t('project.createFromPicker') }}
+                            </button>
+                            <button type="button" class="project-picker__skip" @click="skipProject">
+                                {{ t('project.skip') }}
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <InputField ref="inputFieldRef" @send-msg="sendMsg"></InputField>
@@ -332,6 +341,22 @@ function pickProject(project: Project) {
     void router.replace({ path: route.path, query: { ...route.query, project: project.id } });
 }
 
+/**
+ * 不选项目，直接开始一次性问答（v3.66）。
+ *
+ * 只是把 URL 上的 ?project= 去掉，让本页回到「无项目」状态；发送时
+ * createNewSession 不再要求项目，后端会建一个没有项目归属的会话，
+ * 侧栏把它放进「最近对话」并标成临时对话。
+ */
+function skipProject() {
+    pickedProjectId.value = '';
+    selectedProjectDir.value = '';
+    if (route.query.project) {
+        const { project: _project, ...rest } = route.query;
+        void router.replace({ path: route.path, query: rest });
+    }
+}
+
 /** 一个项目都没有时，走系统目录选择框建第一个项目，建好直接选中。 */
 async function createProjectThenStart() {
     try {
@@ -377,19 +402,15 @@ async function createNewSession(value: string, modelId: string, mentionedItems: 
         allowed_tools: settingsStore.agentConfig.allowedTools
     };
 
-    // 没有项目就不建会话：会话必须明确归属到某个项目的目录，
-    // 否则不同工作目录的上下文会混在一起。后端同样会拒绝（400），
-    // 这里前置拦截是为了不让用户白等一次请求失败。
-    if (!activeProjectId.value) {
-        MessagePlugin.warning(t('project.pickFirst'));
-        return;
-    }
-
     try {
-        // project_id 显式传，让会话在侧栏立刻落到正确的项目节点下，
-        // 而不是等下一次列表刷新才归位。目录跟随项目，避免两者不一致。
-        const sessionPayload = withOptionalProjectDir(sessionData, selectedProjectDir.value);
-        (sessionPayload as any).project_id = activeProjectId.value;
+        // 项目是可选的（v3.66）：选了项目就带 project_id 和项目目录，让会话在侧栏
+        // 立刻落到正确的项目节点下；没选就是一次性问答，会话落在侧栏「最近对话」，
+        // 没有工作目录，工具类调用以会话自己的临时目录为准。
+        const choseProject = Boolean(activeProjectId.value);
+        if (choseProject) {
+            (sessionData as any).project_id = activeProjectId.value;
+        }
+        const sessionPayload = withOptionalProjectDir(sessionData, choseProject ? selectedProjectDir.value : '');
         const res = await createSessions(sessionPayload);
         if (res.data && res.data.id) {
             reportFirstQuestionOnce();
@@ -427,10 +448,9 @@ const navigateToSession = async (sessionId: string, value: string, modelId: stri
         isNoTitle: true,
         created_at: now,
         updated_at: now,
-        // 必须带 project_id：侧栏按它把会话挂到对应项目节点下。
-        // 漏掉这个字段时新会话会掉进「未归属项目」的历史分组，
-        // 用户在项目里找不到刚建的对话。
-        project_id: activeProjectId.value,
+        // 有项目就带上：侧栏按它把会话挂到对应项目节点下。无项目的会话
+        // 不带这个字段，侧栏会把它归到「最近对话」，不挂在任何项目下。
+        project_id: activeProjectId.value || undefined,
     };
     usemenuStore.updataMenuChildren(obj);
     usemenuStore.changeIsFirstSession(true);
@@ -583,6 +603,33 @@ const handleKBEditorSuccess = (kbId: string) => {
     color: var(--td-brand-color);
     font-size: 11px;
     line-height: 16px;
+}
+
+.project-picker__subhint {
+    margin: 0;
+    color: var(--td-text-color-placeholder);
+    font-size: var(--app-text-xs, 12px);
+}
+
+.project-picker__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.project-picker__skip {
+    padding: 5px 12px;
+    border: 1px solid var(--td-component-stroke);
+    border-radius: var(--app-radius-md, 6px);
+    background: transparent;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-sm);
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--td-brand-color);
+        color: var(--td-brand-color);
+    }
 }
 
 .project-picker__create {

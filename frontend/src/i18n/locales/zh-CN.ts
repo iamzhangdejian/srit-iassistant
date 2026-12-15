@@ -8839,6 +8839,11 @@ export default {
     nameRequired: '项目名称不能为空',
     updateFailed: '更新项目失败，请稍后再试',
     pickFirst: '请从左侧「项目」中新建会话',
+    temporary: '临时对话',
+    createFromPicker: '选择本地目录创建项目',
+    skip: '不关联项目，直接提问（临时对话）',
+    optionalHint: '项目可不选：直接提问会作为「临时对话」出现在左侧「最近对话」。',
+    temporaryBadge: '临时对话',
     newSession: '新建会话'
   },
   resourceSort: {
