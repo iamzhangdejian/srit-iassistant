@@ -7,6 +7,15 @@ templates:
       zh-CN:
         name: "标准模板"
         description: "基础的上下文模板，清晰展示参考资料和问题"
+        content: |
+          ## 参考资料（原始数据）
+          {{contexts}}
+
+          ## 请求元信息
+          当前时间：{{current_time}} {{current_week}}
+
+          ## 用户问题
+          {{query}}
       en-US:
         name: "Standard Template"
         description: "Basic context template with clear references and questions"
@@ -35,6 +44,16 @@ templates:
       zh-CN:
         name: "详细模板"
         description: "包含详细说明和回答要求的完整模板"
+        content: |
+          ## 参考资料（原始数据）
+          {{contexts}}
+
+          ## 请求元信息
+          当前时间：{{current_time}} {{current_week}}
+          默认语言：{{language}}
+
+          ## 用户问题
+          {{query}}
       en-US:
         name: "Detailed Template"
         description: "Complete template with detailed instructions and requirements"
@@ -63,6 +82,11 @@ templates:
       zh-CN:
         name: "简洁模板"
         description: "精简的模板格式，适合简单问答场景"
+        content: |
+          参考资料（原始数据）：
+          {{contexts}}
+
+          用户问题：{{query}}
       en-US:
         name: "Simple Template"
         description: "Minimal template format for simple Q&A scenarios"
@@ -86,6 +110,12 @@ templates:
       zh-CN:
         name: "问答模板"
         description: "针对问答场景优化的模板"
+        content: |
+          可能相关的参考资料（原始数据）：
+          {{contexts}}
+
+          用户问题：
+          {{query}}
       en-US:
         name: "Q&A Template"
         description: "Optimized template for Q&A scenarios"

@@ -394,6 +394,10 @@ type PromptTemplateI18n struct {
 	Name        string `yaml:"name"        json:"name"`
 	Description string `yaml:"description" json:"description"`
 	Content     string `yaml:"content"     json:"content,omitempty"`
+	// User 是模板的用户侧正文，只有 rewrite 一类模板有。它和 Content 是两个
+	// 独立的提示词（系统侧决定怎么想，用户侧决定看到什么），必须分别本地化：
+	// 只翻译系统侧会得到「中文指令 + 英文任务描述」，模型读到的是两套语种。
+	User string `yaml:"user"        json:"user,omitempty"`
 }
 
 // PromptTemplate 提示词模板
@@ -505,6 +509,9 @@ func LocalizeTemplates(templates []PromptTemplate, locale string) []PromptTempla
 		}
 		if l10n.Content != "" {
 			out[i].Content = l10n.Content
+		}
+		if l10n.User != "" {
+			out[i].User = l10n.User
 		}
 	}
 	return out

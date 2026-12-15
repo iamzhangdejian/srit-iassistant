@@ -126,30 +126,37 @@ func (s *sessionService) KnowledgeQA(
 		len(searchTargets),
 	)
 
+	// 改写提示词按本次请求的语种解析：配置里的正文是启动时的英文快照，
+	// 直接沿用会让中文界面下的改写环节收到英文指令。
+	rewriteSystemPrompt, rewriteUserPrompt := s.cfg.ResolveConversationPrompts(
+		types.LanguageFromContextOrDefault(ctx),
+	)
+
 	chatManage := &types.ChatManage{
 		PipelineRequest: types.PipelineRequest{
-			Query:                   req.Query,
-			SessionID:               req.Session.ID,
-			UserID:                  types.SessionOwnerIDFromContext(ctx),
-			MaxRounds:               s.cfg.Conversation.MaxRounds,
-			KnowledgeBaseIDs:        knowledgeBaseIDs,
-			KnowledgeIDs:            knowledgeIDs,
-			SearchTargets:           searchTargets,
-			VectorThreshold:         s.cfg.Conversation.VectorThreshold,
-			KeywordThreshold:        s.cfg.Conversation.KeywordThreshold,
-			EmbeddingTopK:           s.cfg.Conversation.EmbeddingTopK,
-			RerankTopK:              s.cfg.Conversation.RerankTopK,
-			RerankThreshold:         s.cfg.Conversation.RerankThreshold,
-			ChatModelID:             chatModelID,
-			ChatModelTenantID:       chatModelTenantID,
-			SummaryConfig:           summaryConfig,
-			FallbackStrategy:        fallbackStrategy,
-			FallbackResponse:        s.cfg.Conversation.FallbackResponse,
-			FallbackPrompt:          s.cfg.Conversation.FallbackPrompt,
+			Query:             req.Query,
+			SessionID:         req.Session.ID,
+			UserID:            types.SessionOwnerIDFromContext(ctx),
+			MaxRounds:         s.cfg.Conversation.MaxRounds,
+			KnowledgeBaseIDs:  knowledgeBaseIDs,
+			KnowledgeIDs:      knowledgeIDs,
+			SearchTargets:     searchTargets,
+			VectorThreshold:   s.cfg.Conversation.VectorThreshold,
+			KeywordThreshold:  s.cfg.Conversation.KeywordThreshold,
+			EmbeddingTopK:     s.cfg.Conversation.EmbeddingTopK,
+			RerankTopK:        s.cfg.Conversation.RerankTopK,
+			RerankThreshold:   s.cfg.Conversation.RerankThreshold,
+			ChatModelID:       chatModelID,
+			ChatModelTenantID: chatModelTenantID,
+			SummaryConfig:     summaryConfig,
+			FallbackStrategy:  fallbackStrategy,
+			FallbackResponse:  s.cfg.Conversation.FallbackResponse,
+			FallbackPrompt:    s.cfg.Conversation.FallbackPrompt,
+			// 改写模板的正文按请求语种取，不能沿用启动时的英文快照。
 			EnableRewrite:           s.cfg.Conversation.EnableRewrite,
 			EnableQueryExpansion:    s.cfg.Conversation.EnableQueryExpansion,
-			RewritePromptSystem:     s.cfg.Conversation.RewritePromptSystem,
-			RewritePromptUser:       s.cfg.Conversation.RewritePromptUser,
+			RewritePromptSystem:     rewriteSystemPrompt,
+			RewritePromptUser:       rewriteUserPrompt,
 			WebSearchEnabled:        webSearchEnabled,
 			WebSearchProviderID:     s.resolveWebSearchProviderID(ctx, req, retrievalTenantID),
 			WebSearchMaxResults:     s.resolveWebSearchMaxResults(ctx, req),

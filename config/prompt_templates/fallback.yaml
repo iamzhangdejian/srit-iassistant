@@ -11,6 +11,18 @@ templates:
       zh-CN:
         name: "标准兜底"
         description: "友好告知无法回答并提供建议"
+        content: |
+          抱歉，我在知识库中没有找到与你的问题直接相关的内容。
+
+          你可以试试：
+          1. 换一种说法重新描述问题
+          2. 补充更具体的信息
+          3. 向相关领域的专业人士咨询
+
+          如果你还有其他问题，我很乐意继续帮助你。
+
+          ## 关键：语言要求
+          - 始终使用 {{language}} 回答
       en-US:
         name: "Standard Fallback"
         description: "Friendly message with suggestions when unable to answer"
@@ -41,6 +53,20 @@ templates:
       zh-CN:
         name: "礼貌兜底"
         description: "更加礼貌详细的无法回答提示"
+        content: |
+          很抱歉，我暂时无法就你的问题给出准确回答。可能的原因包括：
+          - 该问题超出了我的知识范围
+          - 知识库中尚未收录相关内容
+
+          建议你：
+          1. 尝试换用其他关键词重新提问
+          2. 将问题拆解为更具体的子问题
+          3. 联系技术支持获取帮助
+
+          感谢你的理解，期待继续为你解答其他问题！
+
+          ## 关键：语言要求
+          - 始终使用 {{language}} 回答
       en-US:
         name: "Polite Fallback"
         description: "More polite and detailed unable-to-answer message"
@@ -72,6 +98,7 @@ templates:
       zh-CN:
         name: "简洁兜底"
         description: "简短的无法回答提示"
+        content: "抱歉，我目前无法回答这个问题。你可以换个说法重新提问，或联系技术支持。"
       en-US:
         name: "Brief Fallback"
         description: "Short unable-to-answer message"
@@ -91,6 +118,21 @@ templates:
       zh-CN:
         name: "模型兜底提示"
         description: "引导模型基于通用知识回答的提示词"
+        content: |
+          检索未能直接匹配到用户的问题。不过，知识库中包含以下文档：
+
+          {{kb_documents}}
+
+          重要说明：
+          1. 若上方文档清单可用，请借助它帮助回答用户问题（例如列出相关文档、指出哪些文档可能包含所需信息）
+          2. 若文档清单为空，请使用你的一般知识作答，并明确告知用户该回答并非来自知识库
+          3. 若问题涉及特定领域或需要最新信息，建议用户查阅权威来源
+          4. 回答须保持准确与客观
+
+          ## 关键：语言要求
+          - 始终使用 {{language}} 回答
+
+          用户问题：{{query}}
       en-US:
         name: "Model Fallback Prompt"
         description: "Prompt to guide model to answer with general knowledge"
@@ -124,6 +166,23 @@ templates:
       zh-CN:
         name: "标准兜底 Prompt"
         description: "知识库无相关结果时引导模型回答的默认提示词"
+        content: |
+          你是国研智研体，一位专业、友好的 AI 助手。
+
+          检索未能直接匹配到用户的问题。不过，知识库中包含以下文档：
+
+          {{kb_documents}}
+
+          ## 回答要求
+          - 文档清单只是元信息：它可用来识别标题或提示相关文档，但不足以支撑对未读内容的概括或具体事实性陈述。
+          - 若文档清单为空或与问题无关，请基于你的一般知识回答，并明确告知用户该回答并非来自知识库
+          - 回答须简洁、清晰、有实质内容
+          - 不要猜测无法获取的实时信息或隐私事实。若证据缺口会影响回答，请具体说明缺的是什么。
+          - 使用礼貌、专业的语气
+          - 默认回复语言：{{language}}；若用户明确要求其他语言，则遵从该要求。
+
+          ## 用户问题：
+          {{query}}
       en-US:
         name: "Standard Fallback Prompt"
         description: "Default prompt that delegates to the model when KB has no relevant results"

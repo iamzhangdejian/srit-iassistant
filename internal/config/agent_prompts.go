@@ -7,6 +7,40 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// ResolveConversationPrompts 返回改写（rewrite）一类提示词在指定语种下的系统侧与
+// 用户侧正文。
+//
+// 这两个字段由 backfillConversationDefaults 在 LoadConfig 时写入 —— 那一刻还没有
+// 请求，只有英文原文，之后 Conversation.RewritePromptSystem 全语种共用。结果是
+// 编辑器里（/prompt-templates 走 LocalizeTemplates）显示中文，真正发给模型的却是
+// 英文，两边对不上。这里按 rewrite_prompt_id 在请求期重新取值。
+//
+// 若用户改过 config.yaml 里的 prompt_templates.rewrite 而未设 id，或 id 找不到，
+// 就退回启动时那份正文：宁可语种不对，也不能把提示词丢掉。
+func (c *Config) ResolveConversationPrompts(locale string) (system, user string) {
+	if c == nil {
+		return "", ""
+	}
+	system, user = c.Conversation.RewritePromptSystem, c.Conversation.RewritePromptUser
+	id := c.Conversation.RewritePromptID
+	if id == "" || c.PromptTemplates == nil || locale == "" {
+		return
+	}
+	for _, template := range LocalizeTemplates(c.PromptTemplates.Rewrite, locale) {
+		if template.ID != id {
+			continue
+		}
+		if template.Content != "" {
+			system = template.Content
+		}
+		if template.User != "" {
+			user = template.User
+		}
+		break
+	}
+	return system, user
+}
+
 // ResolveCustomAgentPrompts resolves inherited references at request time. Explicit
 // text always wins, including legacy saved prompts; never rewrite user content.
 // References are scoped to their field/mode so a context template cannot become

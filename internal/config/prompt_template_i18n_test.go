@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // v3.77：模板正文（content）此前无法本地化，中文界面下模型收到的系统提示词
@@ -139,4 +141,169 @@ func extractZhContent(block string) string {
 		return ""
 	}
 	return rest[j:]
+}
+
+// rewrite 一类模板由系统侧 (content) 和用户侧 (user) 两部分组成，两边都要按语种
+// 替换。只换系统侧会得到「中文指令 + 英文任务描述」，实测就是这样漏掉的。
+func TestLocalizeTemplatesReplacesUser(t *testing.T) {
+	templates := []PromptTemplate{{
+		ID:      "rewrite",
+		Content: "Rewrite the query.",
+		User:    "Current time: {{current_time}}\n## User Question\n{{query}}",
+		I18n: map[string]PromptTemplateI18n{
+			"zh-CN": {
+				Content: "改写问题。",
+				User:    "当前时间：{{current_time}}\n## 用户问题\n{{query}}",
+			},
+		},
+	}}
+
+	got := LocalizeTemplates(templates, "zh-CN")[0]
+	if got.Content != "改写问题。" {
+		t.Errorf("Content not localized: %q", got.Content)
+	}
+	if got.User != "当前时间：{{current_time}}\n## 用户问题\n{{query}}" {
+		t.Errorf("User not localized: %q", got.User)
+	}
+	if templates[0].User == got.User {
+		t.Error("LocalizeTemplates mutated the source User")
+	}
+
+	// 没配 user 的语种保持英文原文，不能把它清空。
+	en := LocalizeTemplates(templates, "en-US")[0]
+	if en.User != templates[0].User {
+		t.Errorf("en-US User changed: %q", en.User)
+	}
+}
+
+// 这四类模板此前只给 i18n 配了 name/description，正文一直是英文。
+// 用仓库里的真实 YAML 兜住：任何一类漏配中文正文，或有占位符/枚举值在翻译
+// 过程中被改坏，这里都会失败。
+func TestShippedPromptTemplatesLocalizeToChinese(t *testing.T) {
+	placeholder := regexp.MustCompile(`\{\{(\w+)\}\}`)
+	token := regexp.MustCompile("`(\\w+)`")
+
+	for _, f := range []struct {
+		file string
+		want int
+	}{
+		{"context_template.yaml", 4},
+		{"intent_prompts.yaml", 7},
+		{"rewrite.yaml", 3},
+		{"fallback.yaml", 5},
+	} {
+		path := filepath.Join(promptTemplateDir(t), f.file)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: %v", f.file, err)
+		}
+		var doc struct {
+			Templates []PromptTemplate `yaml:"templates"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("%s: %v", f.file, err)
+		}
+		if len(doc.Templates) != f.want {
+			t.Fatalf("%s: got %d templates, want %d", f.file, len(doc.Templates), f.want)
+		}
+		for _, en := range doc.Templates {
+			zh := LocalizeTemplates([]PromptTemplate{en}, "zh-CN")[0]
+			if zh.Content == en.Content {
+				t.Errorf("%s/%s: content 未随语言替换", f.file, en.ID)
+				continue
+			}
+			// 占位符集合必须与英文一致，多一个少一个都是运行期拼装出错。
+			if got, want := setOf(placeholder, zh.Content), setOf(placeholder, en.Content); !sameSet(got, want) {
+				t.Errorf("%s/%s: 占位符不一致 got=%v want=%v", f.file, en.ID, got, want)
+			}
+			// 反引号包住的枚举值（意图类名）必须原样保留，否则分类逻辑崩掉。
+			if got, want := setOf(token, zh.Content), setOf(token, en.Content); !sameSet(got, want) {
+				t.Errorf("%s/%s: 枚举值不一致 got=%v want=%v", f.file, en.ID, got, want)
+			}
+			if en.User != "" {
+				if zh.User == en.User {
+					t.Errorf("%s/%s: user 未随语言替换", f.file, en.ID)
+				}
+				if got, want := setOf(placeholder, zh.User), setOf(placeholder, en.User); !sameSet(got, want) {
+					t.Errorf("%s/%s: user 占位符不一致 got=%v want=%v", f.file, en.ID, got, want)
+				}
+			}
+		}
+	}
+}
+
+func promptTemplateDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.Abs("../../config/prompt_templates")
+	if err != nil {
+		t.Fatalf("resolve prompt template dir: %v", err)
+	}
+	return dir
+}
+
+func setOf(re *regexp.Regexp, s string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(s, -1) {
+		out[m[1]] = true
+	}
+	return out
+}
+
+func sameSet(a, b map[string]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// 改写提示词在 LoadConfig 时被固化进 Conversation.RewritePromptSystem（那一刻只有
+// 英文），运行时必须按请求语种重新解析，否则编辑器显示中文、发给模型的却是英文。
+func TestResolveConversationPromptsFollowsLocale(t *testing.T) {
+	rewrite := []PromptTemplate{{
+		ID:      "default_rewrite",
+		Content: "Rewrite the query.",
+		User:    "Current time: {{current_time}}",
+		I18n: map[string]PromptTemplateI18n{
+			"zh-CN": {Content: "改写问题。", User: "当前时间：{{current_time}}"},
+		},
+	}}
+	cfg := &Config{
+		PromptTemplates: &PromptTemplatesConfig{Rewrite: rewrite},
+		Conversation: &ConversationConfig{
+			RewritePromptID:     "default_rewrite",
+			RewritePromptSystem: "Rewrite the query.", // 启动时的英文快照
+			RewritePromptUser:   "Current time: {{current_time}}",
+		},
+	}
+
+	sys, usr := cfg.ResolveConversationPrompts("zh-CN")
+	if sys != "改写问题。" {
+		t.Errorf("zh system = %q, want 改写问题。", sys)
+	}
+	if usr != "当前时间：{{current_time}}" {
+		t.Errorf("zh user = %q", usr)
+	}
+
+	// 英文请求仍拿英文原文，不能被中文覆盖。
+	sysEn, _ := cfg.ResolveConversationPrompts("en-US")
+	if sysEn != "Rewrite the query." {
+		t.Errorf("en system = %q", sysEn)
+	}
+
+	// 语种缺失时退回快照，不能把提示词丢掉。
+	sysNone, _ := cfg.ResolveConversationPrompts("")
+	if sysNone != "Rewrite the query." {
+		t.Errorf("empty locale system = %q, want snapshot", sysNone)
+	}
+
+	// id 对应不上（用户改了 YAML 里的正文但没设 id）也要退回快照。
+	cfg.Conversation.RewritePromptID = "gone"
+	if sys, _ := cfg.ResolveConversationPrompts("zh-CN"); sys != "Rewrite the query." {
+		t.Errorf("unknown id system = %q, want snapshot", sys)
+	}
 }
