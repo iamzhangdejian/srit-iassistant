@@ -68,105 +68,28 @@
       </div>
     </t-loading>
 
-    <!-- 编辑 / 新建 -->
-    <t-dialog
-      v-model:visible="editorVisible"
-      :header="editingId ? $t('settings.expertPacks.editTitle') : $t('settings.expertPacks.createTitle')"
-      width="720px"
-      :confirm-btn="{ content: $t('common.save'), loading: saving, theme: 'primary' }"
-      :cancel-btn="{ content: $t('common.cancel') }"
-      :close-on-overlay-click="false"
-      @confirm="handleSave"
-    >
-      <t-form label-align="top" class="pack-form">
-        <div class="form-row">
-          <t-form-item :label="$t('settings.expertPacks.fieldName')" class="form-item--name">
-            <t-input v-model="form.name" :maxlength="100" :placeholder="$t('settings.expertPacks.fieldNamePlaceholder')" />
-          </t-form-item>
-          <t-form-item :label="$t('settings.expertPacks.fieldAvatar')" class="form-item--avatar">
-            <t-input v-model="form.avatar" :maxlength="8" placeholder="📋" />
-          </t-form-item>
-          <t-form-item :label="$t('settings.expertPacks.fieldPosition')" class="form-item--position">
-            <t-input-number v-model="form.position" :min="0" :max="999" theme="normal" />
-          </t-form-item>
-        </div>
-
-        <t-form-item :label="$t('settings.expertPacks.fieldDescription')">
-          <t-textarea v-model="form.description" :maxlength="500" :autosize="{ minRows: 2, maxRows: 4 }" />
-        </t-form-item>
-
-        <t-form-item :label="$t('settings.expertPacks.fieldPrompt')" :help="$t('settings.expertPacks.fieldPromptHelp')">
-          <t-textarea v-model="form.system_prompt" :autosize="{ minRows: 6, maxRows: 16 }" class="prompt-textarea" />
-        </t-form-item>
-
-        <t-form-item :label="$t('settings.expertPacks.fieldTools')" :help="$t('settings.expertPacks.fieldToolsHelp')">
-          <div class="tool-grid">
-            <t-checkbox
-              v-for="tool in toolOptions"
-              :key="tool.name"
-              :checked="form.allowed_tools.includes(tool.name)"
-              @change="toggleTool(tool.name, $event)"
-            >
-              {{ tool.label || tool.name }}
-            </t-checkbox>
-          </div>
-        </t-form-item>
-
-        <div class="form-row">
-          <t-form-item :label="$t('settings.expertPacks.fieldKBMode')">
-            <t-radio-group v-model="form.kb_selection_mode">
-              <t-radio value="all">{{ $t('settings.expertPacks.kbAll') }}</t-radio>
-              <t-radio value="selected">{{ $t('settings.expertPacks.kbSelected') }}</t-radio>
-              <t-radio value="none">{{ $t('settings.expertPacks.kbNone') }}</t-radio>
-            </t-radio-group>
-          </t-form-item>
-          <t-form-item :label="$t('settings.expertPacks.fieldEnabled')">
-            <t-switch v-model="form.enabled" />
-          </t-form-item>
-        </div>
-
-        <t-collapse class="retrieval-collapse">
-          <t-collapse-panel value="adv" :header="$t('settings.expertPacks.advanced')">
-            <div class="adv-grid">
-              <t-form-item :label="$t('settings.expertPacks.fieldTemperature')">
-                <t-input-number v-model="form.temperature" :min="0" :max="2" :step="0.1" theme="normal" />
-              </t-form-item>
-              <t-form-item :label="$t('settings.expertPacks.fieldTopK')">
-                <t-input-number v-model="form.embedding_top_k" :min="0" :max="100" theme="normal" />
-              </t-form-item>
-              <t-form-item :label="$t('settings.expertPacks.fieldKeywordThreshold')">
-                <t-input-number v-model="form.keyword_threshold" :min="0" :max="1" :step="0.05" theme="normal" />
-              </t-form-item>
-              <t-form-item :label="$t('settings.expertPacks.fieldVectorThreshold')">
-                <t-input-number v-model="form.vector_threshold" :min="0" :max="1" :step="0.05" theme="normal" />
-              </t-form-item>
-              <t-form-item :label="$t('settings.expertPacks.fieldRerankTopK')">
-                <t-input-number v-model="form.rerank_top_k" :min="0" :max="100" theme="normal" />
-              </t-form-item>
-              <t-form-item :label="$t('settings.expertPacks.fieldRerankThreshold')">
-                <t-input-number v-model="form.rerank_threshold" :min="0" :max="1" :step="0.05" theme="normal" />
-              </t-form-item>
-            </div>
-            <p class="adv-hint">{{ $t('settings.expertPacks.advancedHint') }}</p>
-          </t-collapse-panel>
-        </t-collapse>
-      </t-form>
-    </t-dialog>
   </div>
+
+  <!-- 新建 / 编辑：改用全屏分区块弹窗，与「创建智能体」同一范式 -->
+  <ExpertPackEditorModal
+    v-model:visible="editorVisible"
+    :pack="editingPack"
+    :tools="toolOptions"
+    @saved="loadPacks"
+  />
 </template>
 
+
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
+import ExpertPackEditorModal from './ExpertPackEditorModal.vue'
 import {
-  createExpertPack,
   deleteExpertPack,
   listExpertPacksAdmin,
-  updateExpertPack,
   type ExpertPackAdmin,
-  type ExpertPackInput,
 } from '@/api/expertPack'
 import { getAgentTools } from '@/api/agent'
 
@@ -174,31 +97,12 @@ const { t } = useI18n()
 
 const packs = ref<ExpertPackAdmin[]>([])
 const loading = ref(false)
-const saving = ref(false)
 const editorVisible = ref(false)
-const editingId = ref('')
+/** 编辑中的包；新建时为 null。弹窗自己负责表单与保存。 */
+const editingPack = ref<ExpertPackAdmin | null>(null)
 const restoring = ref(false)
 
-const toolOptions = ref<Array<{ name: string; label: string }>>([])
-
-const emptyForm = (): ExpertPackInput => ({
-  name: '',
-  description: '',
-  avatar: '🤖',
-  system_prompt: '',
-  allowed_tools: [],
-  kb_selection_mode: 'all',
-  temperature: 0.3,
-  embedding_top_k: 10,
-  keyword_threshold: 0.3,
-  vector_threshold: 0.5,
-  rerank_top_k: 0,
-  rerank_threshold: 0,
-  enabled: true,
-  position: 100,
-})
-
-const form = reactive<ExpertPackInput>(emptyForm())
+const toolOptions = ref<Array<{ name: string; label?: string; category?: string }>>([])
 
 async function loadPacks() {
   loading.value = true
@@ -218,6 +122,7 @@ async function loadTools() {
     toolOptions.value = (catalog?.tools || []).map(tool => ({
       name: tool.name,
       label: tool.label || tool.name,
+      category: (tool as { category?: string }).category,
     }))
   } catch {
     // 工具目录拿不到时不阻塞编辑：已选中的工具仍会随 allowed_tools 原样保存。
@@ -225,70 +130,14 @@ async function loadTools() {
   }
 }
 
-function applyForm(pack: ExpertPackAdmin) {
-  Object.assign(form, emptyForm(), {
-    name: pack.name || '',
-    description: pack.description || '',
-    avatar: pack.avatar || '🤖',
-    system_prompt: pack.system_prompt || '',
-    allowed_tools: [...(pack.allowed_tools || [])],
-    kb_selection_mode: pack.kb_selection_mode || 'all',
-    temperature: pack.temperature ?? 0.3,
-    embedding_top_k: pack.embedding_top_k ?? 10,
-    keyword_threshold: pack.keyword_threshold || 0.3,
-    vector_threshold: pack.vector_threshold || 0.5,
-    rerank_top_k: pack.rerank_top_k || 0,
-    rerank_threshold: pack.rerank_threshold || 0,
-    enabled: pack.enabled,
-    position: pack.position ?? 100,
-  })
-}
-
 function openCreate() {
-  editingId.value = ''
-  Object.assign(form, emptyForm())
+  editingPack.value = null
   editorVisible.value = true
 }
 
 function openEdit(pack: ExpertPackAdmin) {
-  editingId.value = pack.id
-  applyForm(pack)
+  editingPack.value = pack
   editorVisible.value = true
-}
-
-function toggleTool(name: string, checked: boolean | string | number) {
-  const on = Boolean(checked)
-  const set = new Set(form.allowed_tools)
-  if (on) set.add(name)
-  else set.delete(name)
-  form.allowed_tools = Array.from(set)
-}
-
-async function handleSave() {
-  if (!form.name.trim()) {
-    MessagePlugin.warning(t('settings.expertPacks.nameRequired'))
-    return
-  }
-  if (!form.system_prompt.trim()) {
-    MessagePlugin.warning(t('settings.expertPacks.promptRequired'))
-    return
-  }
-  saving.value = true
-  try {
-    const payload: ExpertPackInput = { ...form, allowed_tools: [...form.allowed_tools] }
-    if (editingId.value) {
-      await updateExpertPack(editingId.value, payload)
-    } else {
-      await createExpertPack(payload)
-    }
-    MessagePlugin.success(t('settings.expertPacks.saved'))
-    editorVisible.value = false
-    await loadPacks()
-  } catch (e: any) {
-    MessagePlugin.error(e?.response?.data?.error?.message || t('settings.expertPacks.saveFailed'))
-  } finally {
-    saving.value = false
-  }
 }
 
 async function removePack(pack: ExpertPackAdmin) {
@@ -435,51 +284,4 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 
-.pack-form :deep(.t-form__item) {
-  margin-bottom: 12px;
-}
-
-.form-row {
-  display: flex;
-  gap: 12px;
-}
-
-.form-item--name {
-  flex: 1;
-}
-
-.form-item--avatar {
-  width: 96px;
-}
-
-.form-item--position {
-  width: 120px;
-}
-
-.prompt-textarea :deep(textarea) {
-  font-family: var(--td-font-family-mono, ui-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.tool-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 4px 12px;
-  max-height: 180px;
-  overflow-y: auto;
-  width: 100%;
-}
-
-.adv-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 16px;
-}
-
-.adv-hint {
-  margin: 0;
-  color: var(--td-text-color-placeholder);
-  font-size: 12px;
-}
 </style>
