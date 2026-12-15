@@ -635,7 +635,7 @@ export default {
     historyEmpty: 'No sessions outside a project',
     nameRequired: 'Project name is required',
     updateFailed: 'Could not update the project. Please try again.',
-    pickFirst: 'Start a session from a project in the sidebar',
+    pickFirst: 'Pick a project, or just ask (temporary chat)',
     temporary: 'Temporary chat',
     createFromPicker: 'Create a project from a local folder',
     skip: 'Ask without a project (temporary chat)',

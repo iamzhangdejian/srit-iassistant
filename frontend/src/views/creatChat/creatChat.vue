@@ -363,18 +363,24 @@ const projectMenuOptions = computed(() => {
         if (Boolean(a.is_default) !== Boolean(b.is_default)) return a.is_default ? -1 : 1;
         return a.name.localeCompare(b.name, 'zh-Hans-CN');
     });
+    // 「临时对话」固定收在最后并加分隔线：项目再多也不会把它挤出可见范围，
+    // 未选项目时也要能看到这条出口，而不是只有选中过项目才出现。
     return [
-        ...(activeProject.value
-            ? [{ content: t('project.useTemporary'), value: TEMPORARY_MENU_KEY, theme: 'default' as const }]
-            : []),
         ...projects.map((p) => ({
             content: p.is_default ? `${p.name} · ${t('project.default')}` : p.name,
             value: p.id,
         })),
+        { content: '-', divider: true, value: 'divider' },
+        {
+            content: `🏷 ${t('project.useTemporary')}`,
+            value: TEMPORARY_MENU_KEY,
+            theme: activeProject.value ? ('default' as const) : ('primary' as const),
+        },
     ];
 });
 
 function onProjectMenuClick({ value }: { value: string | number }) {
+    if (value === 'divider') return;
     if (value === TEMPORARY_MENU_KEY) {
         skipProject();
         return;

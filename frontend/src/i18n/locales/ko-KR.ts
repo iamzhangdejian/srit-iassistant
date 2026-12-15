@@ -8842,7 +8842,7 @@ export default {
     historyEmpty: '프로젝트에 속하지 않은 대화가 없습니다',
     nameRequired: '프로젝트 이름을 입력하세요',
     updateFailed: '프로젝트를 업데이트하지 못했습니다. 잠시 후 다시 시도하세요.',
-    pickFirst: '왼쪽 사이드바의 프로젝트에서 새 대화를 시작하세요',
+    pickFirst: '프로젝트를 선택하거나 바로 질문하세요(임시 대화)',
     temporary: '임시 대화',
     createFromPicker: '로컬 폴더로 프로젝트 만들기',
     skip: '프로젝트 없이 바로 질문(임시 대화)',

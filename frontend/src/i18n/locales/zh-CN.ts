@@ -8842,7 +8842,7 @@ export default {
     historyEmpty: '没有未归属项目的会话',
     nameRequired: '项目名称不能为空',
     updateFailed: '更新项目失败，请稍后再试',
-    pickFirst: '请从左侧「项目」中新建会话',
+    pickFirst: '请先选择一个项目，或直接提问（临时对话）',
     temporary: '临时对话',
     createFromPicker: '选择本地目录创建项目',
     skip: '不关联项目，直接提问（临时对话）',

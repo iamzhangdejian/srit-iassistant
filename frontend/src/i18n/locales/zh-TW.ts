@@ -8842,7 +8842,7 @@ export default {
     historyEmpty: '沒有未歸屬專案的會話',
     nameRequired: '專案名稱不能為空',
     updateFailed: '更新專案失敗，請稍後再試',
-    pickFirst: '請從左側「專案」中新建會話',
+    pickFirst: '請先選擇一個專案，或直接提問（臨時對話）',
     temporary: '臨時對話',
     createFromPicker: '選擇本機目錄建立專案',
     skip: '不關聯專案，直接提問（臨時對話）',
