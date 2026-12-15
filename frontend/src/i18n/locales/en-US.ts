@@ -1537,6 +1537,7 @@ export default {
   },
   agent: {
     taskLabel: 'Task:',
+    viewAgents: 'My agents',
     think: 'Thinking',
     copy: 'Copy',
     addToKnowledgeBase: 'Add to Knowledge Base',
@@ -4629,6 +4630,7 @@ export default {
   },
   chat: {
     expertPack: {
+      manage: 'Manage role experts',
         answeringAs: 'Answering as {name}',
         activeHint: "Questions in this session carry that expert's role prompt and tool scope. Switching only affects later questions.",
         messageTagHint: 'Expert pack',

@@ -28,6 +28,12 @@
                     <!-- 一个自建智能体都没有时，给一条去新建的入口：
                          否则用户只能看到专家包，会以为「自建的智能体用不上」。 -->
                     <t-option v-else :value="CREATE_AGENT_OPTION" :label="t('chat.expertPack.mineEmpty')" />
+                    <template #footer v-if="canManageExpertPacks">
+                        <div class="chat-expert-footer" @click.stop="goManageExpertPacks">
+                            <t-icon name="setting" size="14px" />
+                            <span>{{ t('chat.expertPack.manage') }}</span>
+                        </div>
+                    </template>
                 </t-select>
             </div>
             <!-- 选中岗位专家时，在当前会话里持续提示「这一轮是谁在答」，
@@ -299,6 +305,7 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
+import { useAuthStore } from '@/stores/auth';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -380,6 +387,7 @@ const useSettingsStoreInstance = useSettingsStore();
 const isAgentStreamSession = () => true;
 
 const uiStore = useUIStore();
+const authStore = useAuthStore();
 const { navigateToKnowledgeBaseList } = useKnowledgeBaseCreationNavigation();
 const { t } = useI18n();
 
@@ -429,6 +437,13 @@ const knownAssistantIds = computed(() => [
     ...myAgents.value.map((a) => a.id),
 ]);
 const CREATE_AGENT_OPTION = '__create_agent__'
+/** 专家包现在由「助手/智能体」页维护，对话里只留一条指路入口，避免两处都改。 */
+const canManageExpertPacks = computed(() => authStore?.hasRole?.('admin') === true)
+
+function goManageExpertPacks() {
+    // 直接落到专家包页签，而不是让用户再点一次。
+    router.push({ path: '/agents', query: { view: 'expert-packs' } })
+}
 
 function onExpertChange(value) {
     if (value === CREATE_AGENT_OPTION) {
@@ -2475,6 +2490,23 @@ onBeforeRouteUpdate((to, from, next) => {
 
 .chat-expert-select :deep(.t-select) {
     font-size: 12px;
+}
+
+/* 下拉底部「管理岗位专家」：对话里能看见的地方，只给一句指路，
+   真正的增删改在助手/智能体页。 */
+.chat-expert-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    color: var(--td-brand-color);
+    font-size: 12px;
+    cursor: pointer;
+    border-top: 1px solid var(--td-component-stroke);
+
+    &:hover {
+        background: var(--td-bg-color-container-hover);
+    }
 }
 
 .sandbox-header-toggle {

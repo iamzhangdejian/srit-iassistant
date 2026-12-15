@@ -1884,6 +1884,7 @@ export default {
         },
         agent: {
           list: 'エージェント一覧を取得',
+          viewAgents: '自作エージェント',
           create: 'エージェントを作成',
           get: 'エージェントの詳細を取得',
           delete: 'エージェントを削除',
@@ -4566,6 +4567,7 @@ export default {
   },
   chat: {
     expertPack: {
+      manage: '役割エキスパートを管理',
         answeringAs: '「{name}」として回答中',
         activeHint: 'このセッションの質問にはその専門家のロールプロンプトとツール範囲が付きます。切り替えは以降の質問にのみ影響します。',
         messageTagHint: '職種エキスパートパック',

@@ -95,9 +95,16 @@ export const useMenuStore = defineStore('menuStore', () => {
       // 白名单之外，还允许「授权位放开的菜单」进来（v3.55）：
       // 没买的功能位仍然不显示，买了的才出现。
       if (!whitelist.has(item.path)) {
-        const entitledFeature = OEM_ENTITLED_MENU_FEATURE[item.path]
-        if (!entitledFeature || !license.canUse(entitledFeature)) {
-          return false
+        // v3.71：岗位专家包从系统设置迁到「助手/智能体」页后，这个菜单成了
+        // 专家包的唯一维护入口，不能再跟着 agent 功能位一起隐藏——否则基础版
+        // 用户根本没有地方改提示词。只对 Admin+ 放行：页内第二页签（专家包）
+        // 与新建/编辑智能体的按钮本就是 Admin 才有的，普通成员进来是一片空列表。
+        const isAdminAgentsEntry = item.path === 'agents' && authStore.hasRole('admin')
+        if (!isAdminAgentsEntry) {
+          const entitledFeature = OEM_ENTITLED_MENU_FEATURE[item.path]
+          if (!entitledFeature || !license.canUse(entitledFeature)) {
+            return false
+          }
         }
       }
       if (authStore.isLiteMode && liteHiddenPaths.has(item.path)) {

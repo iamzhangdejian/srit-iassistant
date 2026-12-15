@@ -145,7 +145,13 @@ export const FEATURES = {
   chat: true,
 
   // ---- 以下为关闭项，界面上不出现任何入口 ----
-  /** 智能体 / ReAct Agent / 编排 */
+  /**
+   * 智能体 / ReAct Agent / 编排。
+   *
+   * v3.71 起侧栏的「助手 / 智能体」菜单恒对 Admin 开放——岗位专家包从系统设置
+   * 挪到了这一页，它是专家包的唯一维护入口，不能再跟着功能位消失。
+   * 功能位控制的是页内的自建智能体与编排接口（后端 FeatCut*），不是这个入口。
+   */
   agents: false,
   /** 自动化 / 多步骤工作流 */
   automations: false,
@@ -208,6 +214,9 @@ export const OEM_MENU_ALL: string[] = [...OEM_MENU_WHITELIST, ...OEM_MENU_BOTTOM
  */
 export const OEM_MENU_TITLES: Record<string, string> = {
   creatChat: '对话问答',
+  // 助手/智能体（v3.71）：岗位专家包迁到这里维护，标题不能漏，
+  // 漏了侧栏就会直接显示 key（见 v3.69 的项目栏英文标题问题）。
+  agents: '助手 / 智能体',
   'knowledge-bases': '知识库',
   toolbox: '插件市场',
   // 左侧主菜单入口显示为「系统设置」，进入后仍是设置页的模型管理分区。

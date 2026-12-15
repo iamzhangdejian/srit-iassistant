@@ -4566,6 +4566,7 @@ export default {
   },
   chat: {
     expertPack: {
+      manage: '管理崗位專家',
         answeringAs: '以「{name}」身分回答',
         activeHint: '本次對話的提問會帶上該專家的角色提示與工具範圍；切換後只影響之後的新提問。',
         messageTagHint: '職位專家包',
@@ -7642,6 +7643,7 @@ export default {
     }
   },
   agent: {
+    viewAgents: '自建智能體',
     taskLabel: '任務:',
     think: '思考',
     copy: '複製',

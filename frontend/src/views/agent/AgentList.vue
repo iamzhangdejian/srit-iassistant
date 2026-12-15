@@ -8,7 +8,7 @@
               <ResourceIcon type="agent" :size="24" />
               {{ $t('agent.title') }}
             </h2>
-            <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
+            <div v-if="view !== 'expert-packs'" class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
               <t-tooltip v-if="authStore.hasRole('contributor')" :content="$t('agent.createAgent')" placement="bottom">
@@ -32,13 +32,26 @@
               </t-tooltip>
             </div>
           </div>
-          <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('agent.subtitle') }}</p>
+          <p class="header-subtitle" style="--wails-draggable: drag">
+            {{ view === 'expert-packs' ? $t('settings.expertPacks.description') : $t('agent.subtitle') }}
+          </p>
         </div>
       </div>
-      <ResourceListToolbar v-if="!authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allAgentsCount"
+      <ResourceListToolbar v-if="!authStore.isLiteMode && view !== 'expert-packs'" v-model="spaceSelection" v-model:query="keyword" :count-all="allAgentsCount"
       :count-mine="agents.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="agentFavoritesCount"
       :count-recents="agentRecentsCount" />
-      <div class="agent-list-main">
+      <!-- 岗位专家包（v3.71）：与自建智能体同属「对话里的角色」，放同一页两个页签，
+           不再藏在系统设置里。按视图而不是路由切换，避免为它单开一条路由。 -->
+      <div v-if="canManageExpertPacks" class="agent-view-switch" data-guide="agent-view-switch">
+        <button type="button" class="agent-view-switch__item" :class="{ 'is-active': view === 'agents' }"
+          @click="setAgentView('agents')">{{ $t('agent.viewAgents') }}</button>
+        <button type="button" class="agent-view-switch__item" :class="{ 'is-active': view === 'expert-packs' }"
+          @click="setAgentView('expert-packs')">{{ $t('settings.expertPacks.title') }}</button>
+      </div>
+      <div v-if="view === 'expert-packs'" class="agent-list-main">
+        <ExpertPacksPanel />
+      </div>
+      <div v-else class="agent-list-main">
         <EmptyState v-if="keyword.trim() && !(loading || spaceAgentsLoading) && visibleResultCount === 0" icon="search"
           :title="$t('common.noResult')">
           <t-button variant="outline" @click="keyword = ''">{{ $t('common.clear') }}</t-button>
@@ -740,6 +753,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
+import ExpertPacksPanel from './ExpertPacksPanel.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteAgent, copyAgent, type CustomAgent } from '@/api/agent'
@@ -788,6 +802,24 @@ const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { loaded: modelsReadyLoaded, isReadyForAgent } = useTenantModelReadiness()
 const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
+
+/**
+ * 本页两种内容：「自建智能体」与「岗位专家包」。
+ * 用视图状态而不是路由切换——专家包不值得单开一条路由，也不该多一个侧栏入口。
+ */
+type AgentView = 'agents' | 'expert-packs'
+const view = ref<AgentView>('agents')
+const canManageExpertPacks = computed(() => authStore.hasRole('admin'))
+function setAgentView(next: AgentView) {
+    view.value = next
+    // 切页签时同步地址，刷新后仍停在原页签。
+    const query = { ...route.query }
+    if (next === 'expert-packs') query.view = 'expert-packs'
+    else delete query.view
+    router.replace({ query })
+}
+// 刷新或从对话页「管理岗位专家」跳进来时直接落在专家包页签。
+if (route.query.view === 'expert-packs') view.value = 'expert-packs'
 
 interface AgentWithUI extends CustomAgent {
   showMore?: boolean
@@ -1575,6 +1607,38 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 .agent-list-content { .resource-list-content(); }
 
 .agent-list-main { .resource-list-main(); }
+
+.agent-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 4px var(--td-comp-paddingLR-xl, 24px) 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--td-bg-color-secondarycontainer);
+  align-self: flex-start;
+
+  &__item {
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-sm, 13px);
+    line-height: 20px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+
+    &:hover { color: var(--td-text-color-primary); }
+
+    &.is-active {
+      background: var(--td-bg-color-container);
+      color: var(--td-brand-color);
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+  }
+}
 
 .agent-list-main-loading {
   display: flex;

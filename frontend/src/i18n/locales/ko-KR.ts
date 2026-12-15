@@ -1884,6 +1884,7 @@ export default {
         },
         agent: {
           list: '에이전트 목록 조회',
+          viewAgents: '내 에이전트',
           create: '에이전트 생성',
           get: '에이전트 상세 조회',
           delete: '에이전트 삭제',
@@ -4566,6 +4567,7 @@ export default {
   },
   chat: {
     expertPack: {
+      manage: '직무 전문가 관리',
         answeringAs: '{name}(으)로 답변 중',
         activeHint: '이 세션의 질문에는 해당 전문가의 역할 프롬프트와 도구 범위가 적용됩니다. 전환은 이후 질문에만 영향을 줍니다.',
         messageTagHint: '직무 전문가 팩',

@@ -1,6 +1,6 @@
 <template>
   <!--
-    SettingsExpertPacks — OEM addition (v3.60).
+    ExpertPacksPanel — OEM addition (v3.60, v3.71 从系统设置迁到助手/智能体页).
 
     岗位专家包原先只存在于随包分发的 builtin_agents.yaml 里，改一个提示词要
     改 YAML、重新打包、换机器重装。这个页面把「改包」变成一个表单动作：
