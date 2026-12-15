@@ -8,12 +8,13 @@
     所以这里的类名与度量都沿用智能体编辑器，不再自定义 .ep-* 体系。
   -->
   <SettingsModalShell
+    :visible="visible"
     :title="isEditing ? $t('settings.expertPacks.editTitle') : $t('settings.expertPacks.createTitle')"
     :z-index="1000"
     v-model="currentSection"
     :nav-groups="navGroups"
     :loading="saving"
-    @close="requestClose"
+    @close="modalShell.requestClose"
   >
     <div class="content-wrapper">
       <!-- ============ 基本信息 ============ -->
@@ -274,7 +275,7 @@
     </div>
 
     <template #footer>
-      <t-button variant="outline" @click="requestClose">{{ $t('common.cancel') }}</t-button>
+      <t-button variant="outline" @click="modalShell.requestClose">{{ $t('common.cancel') }}</t-button>
       <t-button theme="primary" :loading="saving" @click="handleSave">{{ isEditing ? $t('common.save') : $t('settings.expertPacks.create') }}</t-button>
     </template>
   </SettingsModalShell>
@@ -297,6 +298,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
 import type { SettingsModalNavGroup } from '@/components/SettingsModalShell.vue'
+import { useModalShell } from '@/composables/useModalShell'
 import { createExpertPack, updateExpertPack, type ExpertPackAdmin } from '@/api/expertPack'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 
@@ -505,21 +507,16 @@ async function copyId() {
   }
 }
 
-function requestClose() {
-  if (snapshot() !== savedSnapshot.value) {
-    MessagePlugin.confirm({
-      header: t('settings.expertPacks.unsavedTitle'),
-      body: t('settings.expertPacks.unsavedBody'),
-      confirmBtn: t('settings.expertPacks.discard'),
-      cancelBtn: t('common.cancel'),
-      theme: 'warning',
-    }).then((ok: boolean) => {
-      if (ok) emit('update:visible', false)
-    })
-    return
-  }
-  emit('update:visible', false)
-}
+/**
+ * 关闭语义与 AgentEditorModal 一致：Esc、点遮罩、点关闭都走这里，
+ * 有未保存修改时由 useModalShell 弹确认，不再自绘一套。
+ */
+const modalShell = useModalShell({
+  visible: () => props.visible,
+  close: () => emit('update:visible', false),
+  snapshot: () => ({ ...form }),
+  loading: () => saving.value,
+})
 
 async function handleSave() {
   if (!form.name.trim()) {
