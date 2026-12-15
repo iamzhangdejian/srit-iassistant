@@ -22,6 +22,7 @@
     nav-item-guide-prefix="expert-pack-editor-nav"
     @close="modalShell.requestClose"
   >
+    <div class="ep-content">
     <!-- 基本信息 -->
     <div v-show="currentSection === 'basic'" class="ep-section">
       <div class="ep-section-header">
@@ -30,13 +31,15 @@
       </div>
 
       <div class="ep-identity">
-        <div class="ep-avatar">{{ form.avatar || '🤖' }}</div>
+        <div class="ep-identity__avatar">
+          <div class="ep-avatar">{{ form.avatar || '🤖' }}</div>
+        </div>
         <div class="ep-identity__fields">
           <t-form-item :label="$t('settings.expertPacks.fieldName')" label-align="top" class="ep-field">
             <t-input v-model="form.name" :maxlength="100" :placeholder="$t('settings.expertPacks.fieldNamePlaceholder')" />
             <p class="ep-field-hint">{{ $t('settings.expertPacks.nameRequiredHint') }}</p>
           </t-form-item>
-          <div class="ep-identity__inline">
+          <div class="ep-inline">
             <t-form-item :label="$t('settings.expertPacks.fieldAvatar')" label-align="top" class="ep-field ep-field--avatar">
               <t-input v-model="form.avatar" :maxlength="8" placeholder="📋" />
             </t-form-item>
@@ -47,6 +50,7 @@
         </div>
       </div>
 
+      <div class="ep-group ep-group--single">
       <t-form-item :label="$t('settings.expertPacks.fieldDescription')" label-align="top" class="ep-field">
         <t-textarea
           v-model="form.description"
@@ -55,6 +59,7 @@
           :placeholder="$t('settings.expertPacks.fieldDescriptionPlaceholder')"
         />
       </t-form-item>
+      </div>
 
       <div class="ep-group">
         <div class="ep-row">
@@ -210,6 +215,8 @@
           </div>
         </div>
       </div>
+    </div>
+
     </div>
 
     <template #footer>
@@ -444,25 +451,47 @@ async function handleSave() {
   color: var(--td-text-color-secondary);
 }
 
+/* 内容列内边距与外壳（.settings-content 无内边距）配合：
+   左侧与分区导航留出 40px 呼吸位，右侧多留 8px 避开关闭按钮，
+   底部留出滚动余量，避免最后一行贴死底栏。 */
+.ep-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 48px 40px 40px;
+  box-sizing: border-box;
+}
+
+/* 身份区：与下面的「启用 / 知识库范围」保持同一条控件左边界。
+   左列宽度固定 180px，与 .ep-row__info 的 flex-basis 一致。 */
 .ep-identity {
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
+}
+
+.ep-identity__avatar {
+  flex: 0 0 auto;
+  width: 64px;
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 26px; /* 与右侧「名称」标签基线对齐 */
 }
 
 .ep-avatar {
-  flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30px;
+  font-size: 34px;
   line-height: 1;
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
+  box-sizing: border-box;
 }
 
 .ep-identity__fields {
@@ -470,36 +499,69 @@ async function handleSave() {
   min-width: 0;
 }
 
-.ep-identity__inline {
+.ep-inline {
   display: flex;
   gap: 16px;
+  align-items: flex-start;
 }
 
+/* 所有输入控件统一铺满所在列，避免长短不一的输入框把右侧边界打散 */
 .ep-field {
   width: 100%;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+
+  :deep(.t-form__item) {
+    width: 100%;
+  }
 
   :deep(.t-form__controls) {
+    width: 100%;
     margin-left: 0;
+  }
+
+  :deep(.t-form__controls-content) {
+    width: 100%;
+  }
+
+  :deep(.t-input),
+  :deep(.t-textarea),
+  :deep(.t-input__wrap) {
+    width: 100%;
   }
 }
 
 .ep-field--avatar {
-  width: 120px;
+  flex: 0 0 140px;
+  width: 140px;
 }
 
 .ep-field--position {
+  flex: 0 0 140px;
   width: 140px;
+
+  :deep(.t-input-number) {
+    width: 100%;
+  }
 }
 
 .ep-field-hint {
   margin: 4px 0 0;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--td-text-color-placeholder);
 }
 
 .ep-group {
   margin-top: 8px;
+
+  &--single {
+    margin-top: 0;
+    padding: 14px 16px 0;
+
+    .ep-field {
+      margin-bottom: 14px;
+    }
+  }
   border: 1px solid var(--td-component-stroke);
   border-radius: 10px;
   background: var(--td-bg-color-container);
@@ -525,6 +587,7 @@ async function handleSave() {
 }
 
 .ep-row__info {
+  flex: 0 0 180px;
   min-width: 0;
 
   label {
