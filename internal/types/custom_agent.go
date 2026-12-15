@@ -74,12 +74,6 @@ func GrantsProductDocs(agent *CustomAgent) bool {
 // one can set its model_id. It resolves the chat model from the composer
 // selection, then the KB/system fallback.
 func UsesWorkspaceModelFallback(agent *CustomAgent) bool {
-	// 岗位专家包（v3.60）：提示词与工具由产品/实施同学维护，模型不写死在包里——
-	// 同一个包在不同租户里要跟各自的模型走。原先只给四个内置 id 开了口子，
-	// 选专家包对话会直接报 "chat model is not configured"。
-	if agent != nil && IsExpertPackAgentID(agent.ID) {
-		return true
-	}
 	return agent != nil && agent.IsBuiltin &&
 		(agent.ID == BuiltinWikiFixerID ||
 			agent.ID == BuiltinWeKnoraAssistantID ||

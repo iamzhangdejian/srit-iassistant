@@ -11,48 +11,38 @@
             <!-- v3.74：两个创建入口合成一组分段按钮。旧样式把它们压成 28×28 图标方块，
                  文字标签被裁掉、两个方块各自生效，看起来「不在一个区域」。 -->
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
-              <ResourceListToolbar v-if="authStore.isLiteMode && view !== 'expert-packs'" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
+              <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
               <div class="create-group" role="group" aria-label="create">
-                <t-tooltip :content="view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent')" placement="bottom">
+                <t-tooltip :content="$t('agent.createAgent')" placement="bottom">
                   <button type="button" class="create-group__btn create-group__btn--primary"
-                    :data-guide="view === 'expert-packs' ? 'expert-pack-create' : 'agent-list-create'"
+                    data-guide="agent-list-create"
                     style="--wails-draggable: no-drag" @click="handleCreate">
                     <t-icon name="add" size="16px" />
-                    <span>{{ view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent') }}</span>
+                    <span>{{ $t('agent.createAgent') }}</span>
                   </button>
                 </t-tooltip>
                 <t-tooltip v-if="authStore.hasRole('contributor') && assistantStore.pageAccess"
-                  :content="view === 'expert-packs' ? $t('assistant.create.expertPackHint') : $t('assistant.create.agentHint')" placement="bottom">
+                  :content="$t('assistant.create.agentHint')" placement="bottom">
                   <button type="button" class="create-group__btn create-group__btn--assistant"
                     style="--wails-draggable: no-drag" @click="assistantCreateVisible = true">
                     <ResourceIcon type="assistant" :size="14" />
-                    <span>{{ view === 'expert-packs' ? $t('assistant.create.expertPackAction') : $t('assistant.create.agentAction') }}</span>
+                    <span>{{ $t('assistant.create.agentAction') }}</span>
                   </button>
                 </t-tooltip>
               </div>
             </div>
           </div>
           <p class="header-subtitle" style="--wails-draggable: drag">
-            {{ view === 'expert-packs' ? $t('settings.expertPacks.description') : $t('agent.subtitle') }}
+            {{ $t('agent.subtitle') }}
           </p>
         </div>
       </div>
-      <ResourceListToolbar v-if="!authStore.isLiteMode && view !== 'expert-packs'" v-model="spaceSelection" v-model:query="keyword" :count-all="allAgentsCount"
+      <ResourceListToolbar v-if="!authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allAgentsCount"
       :count-mine="agents.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="agentFavoritesCount"
       :count-recents="agentRecentsCount" />
-      <!-- 岗位专家包（v3.71）：与自建智能体同属「对话里的角色」，放同一页两个页签，
-           不再藏在系统设置里。按视图而不是路由切换，避免为它单开一条路由。 -->
-      <div v-if="canManageExpertPacks" class="agent-view-switch" data-guide="agent-view-switch">
-        <button type="button" class="agent-view-switch__item" :class="{ 'is-active': view === 'agents' }"
-          @click="setAgentView('agents')">{{ $t('agent.viewAgents') }}</button>
-        <button type="button" class="agent-view-switch__item" :class="{ 'is-active': view === 'expert-packs' }"
-          @click="setAgentView('expert-packs')">{{ $t('settings.expertPacks.title') }}</button>
-      </div>
-      <div v-if="view === 'expert-packs'" class="agent-list-main">
-        <ExpertPacksPanel ref="expertPacksRef" :sort="selectedResourceSort" />
-      </div>
-      <div v-else class="agent-list-main">
+      <!-- 岗位专家包已下线（v3.76）：本页只保留自建智能体的列表与编辑。 -->
+      <div class="agent-list-main">
         <EmptyState v-if="keyword.trim() && !(loading || spaceAgentsLoading) && visibleResultCount === 0" icon="search"
           :title="$t('common.noResult')">
           <t-button variant="outline" @click="keyword = ''">{{ $t('common.clear') }}</t-button>
@@ -736,8 +726,8 @@
 
     <AssistantCreateDialog
       v-model:visible="assistantCreateVisible"
-      :kind="view === 'expert-packs' ? 'expert-pack' : 'agent'"
-      @manual="view === 'expert-packs' ? expertPacksRef?.openCreate() : handleCreateAgent()"
+      kind="agent"
+      @manual="handleCreateAgent()"
     />
 
     <!-- 智能体编辑器弹窗 -->
@@ -758,7 +748,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
-import ExpertPacksPanel from './ExpertPacksPanel.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteAgent, copyAgent, type CustomAgent } from '@/api/agent'
@@ -809,22 +798,14 @@ const { loaded: modelsReadyLoaded, isReadyForAgent } = useTenantModelReadiness()
 const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
 
 /**
- * 本页两种内容：「自建智能体」与「岗位专家包」。
- * 用视图状态而不是路由切换——专家包不值得单开一条路由，也不该多一个侧栏入口。
+ * 本页只放「自建智能体」。岗位专家包已下线（v3.76）——
+ * 老链接里的 ?view=expert-packs 在这里清掉，避免留下一个开不出内容的页签。
  */
-type AgentView = 'agents' | 'expert-packs'
-const view = ref<AgentView>('agents')
-const canManageExpertPacks = computed(() => authStore.hasRole('admin'))
-function setAgentView(next: AgentView) {
-    view.value = next
-    // 切页签时同步地址，刷新后仍停在原页签。
+if (route.query.view === 'expert-packs') {
     const query = { ...route.query }
-    if (next === 'expert-packs') query.view = 'expert-packs'
-    else delete query.view
+    delete query.view
     router.replace({ query })
 }
-// 刷新或从对话页「管理岗位专家」跳进来时直接落在专家包页签。
-if (route.query.view === 'expert-packs') view.value = 'expert-packs'
 
 interface AgentWithUI extends CustomAgent {
   showMore?: boolean
@@ -1580,14 +1561,7 @@ const openCreateModal = () => {
 }
 
 // 创建智能体
-const expertPacksRef = ref<InstanceType<typeof ExpertPacksPanel> | null>(null)
-
-/** 板块头的「新建」按当前页签分派：同一个位置，两种产物。 */
 const handleCreate = () => {
-  if (view.value === 'expert-packs') {
-    expertPacksRef.value?.openCreate()
-    return
-  }
   handleCreateAgent()
 }
 

@@ -138,14 +138,6 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 		return nil, ErrInvalidTenantID
 	}
 
-	// 岗位专家包（v3.60）：库里的覆盖行/新建包优先于 YAML 与定制行。
-	// 解析器返回 nil 表示没有覆盖，继续走原来的内置/自定义分支。
-	if types.IsExpertPackAgentID(id) {
-		if packAgent := types.ResolveExpertPackAgent(ctx, tenantID, id); packAgent != nil {
-			return packAgent, nil
-		}
-	}
-
 	// Check if it's a built-in agent using the registry
 	if types.IsBuiltinAgentID(id) {
 		// Try to get from database first (for customized config)
@@ -183,12 +175,6 @@ func (s *customAgentService) GetAgentByIDAndTenant(ctx context.Context, id strin
 	if id == "" {
 		logger.Error(ctx, "Agent ID is empty")
 		return nil, errors.New("agent ID cannot be empty")
-	}
-	// 与 GetAgentByID 一致：专家包的库内覆盖先把配置补齐，再回落到定制行。
-	if types.IsExpertPackAgentID(id) {
-		if packAgent := types.ResolveExpertPackAgent(ctx, tenantID, id); packAgent != nil {
-			return packAgent, nil
-		}
 	}
 	agent, err := s.repo.GetAgentByID(ctx, id, tenantID)
 	if err != nil {

@@ -122,7 +122,6 @@ import {
   type Automation,
 } from '@/api/automation'
 import { listAgents } from '@/api/agent'
-import { listExpertPacks } from '@/api/expertPack'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import { describeTrigger, formatInZone, hasEndedOnceSchedule } from '@/utils/automationSchedule'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
@@ -161,15 +160,12 @@ function kbTitle(item: Automation): string {
 async function loadScopeNames() {
   if (agentNames.value.size || kbNames.value.size) return
   try {
-    const [agents, kbs, packs] = await Promise.all([
+    const [agents, kbs] = await Promise.all([
       listAgents(),
       listKnowledgeBases(),
-      listExpertPacks().catch(() => []),
     ])
     const nextAgents = new Map<string, string>()
     for (const a of agents?.data || []) nextAgents.set(a.id, a.name)
-    // 岗位专家包不是 custom_agents 行，listAgents 拿不到它们的名字。
-    for (const p of packs || []) nextAgents.set(p.id, p.name)
     const nextKbs = new Map<string, string>()
     for (const kb of kbs?.data || []) nextKbs.set(kb.id, kb.name)
     agentNames.value = nextAgents

@@ -39,7 +39,7 @@ import { useI18n } from 'vue-i18n'
 import { useAssistantStore } from '@/stores/assistant'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 
-const props = defineProps<{ kind: 'agent' | 'automation' | 'expert-pack' }>()
+const props = defineProps<{ kind: 'agent' | 'automation' }>()
 const visible = defineModel<boolean>('visible', { default: false })
 const emit = defineEmits<{ manual: [] }>()
 const { t } = useI18n()
@@ -56,9 +56,9 @@ function manual() {
 async function create() {
   if (!description.value.trim() || submitting.value) return
   submitting.value = true
-  // 三种入口共用同一个弹窗：智能体 / 自动化 / 岗位专家包（v3.73）。
+  // 两种入口共用同一个弹窗：智能体 / 自动化。
   // 提示词按 kind 取，新增角色只需补一条 prompts 文案，不改流程。
-  const promptKey = props.kind === 'agent' ? 'Agent' : props.kind === 'automation' ? 'Automation' : 'ExpertPack'
+  const promptKey = props.kind === 'agent' ? 'Agent' : 'Automation'
   const query = t(`assistant.prompts.create${promptKey}`, {
     request: description.value.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   })

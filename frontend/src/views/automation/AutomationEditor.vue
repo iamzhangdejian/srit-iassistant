@@ -321,7 +321,6 @@ import SettingsModalShell from '@/components/SettingsModalShell.vue'
 import { useModalShell } from '@/composables/useModalShell'
 import { listAgents, BUILTIN_MAIN_ASSISTANT_ID } from '@/api/agent'
 import { listKnowledgeBases } from '@/api/knowledge-base'
-import { listExpertPacks } from '@/api/expertPack'
 import {
   createAutomation,
   updateAutomation,
@@ -433,12 +432,8 @@ async function loadExecutors() {
   if (!agents.value.length) {
     agentsLoading.value = true
     try {
-      const [res, packs] = await Promise.all([listAgents(), listExpertPacks().catch(() => [])])
-      const own = ((res.data?.data || res.data || []) as any[])
-      // 岗位专家包不在 custom_agents 里，但同样是可绑定的执行者；
-      // 这里只给 id/name，绑定后由服务端解析成完整智能体。
-      const packAgents = (packs || []).map((p: any) => ({ id: p.id, name: p.name, is_builtin: false }))
-      agents.value = [...own, ...packAgents] as any
+      const res = await listAgents()
+      agents.value = (res.data?.data || res.data || []) as any
     } catch { /* 下拉留空，不影响保存（默认助手） */ } finally {
       agentsLoading.value = false
     }

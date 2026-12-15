@@ -15,33 +15,29 @@
                 :title="t('project.optionalHint')">{{ t('project.temporaryBadge') }}</span>
             <div v-if="assistantCount > 1" class="chat-expert-select">
                 <t-select :model-value="selectedExpertId" size="small" filterable
-                    :placeholder="t('chat.expertPack.placeholder')" :title="t('chat.expertPack.hint')"
+                    :placeholder="t('chat.assistantPicker.placeholder')" :title="t('chat.assistantPicker.hint')"
                     @update:model-value="onExpertChange">
-                    <t-option :value="DEFAULT_ASSISTANT_OPTION" :label="t('chat.expertPack.default')" />
-                    <t-option-group v-if="expertPacks.length" :label="t('chat.expertPack.roleGroup')">
-                        <t-option v-for="p in expertPacks" :key="p.id" :value="p.id"
-                            :label="`${p.avatar || ''} ${p.name}`.trim()" />
-                    </t-option-group>
-                    <t-option-group v-if="hasMineAgents(myAgents)" :label="t('chat.expertPack.mineGroup')">
+                    <t-option :value="DEFAULT_ASSISTANT_OPTION" :label="t('chat.assistantPicker.default')" />
+                    <t-option-group v-if="hasMineAgents(myAgents)" :label="t('chat.assistantPicker.mineGroup')">
                         <t-option v-for="a in myAgents" :key="a.id" :value="a.id" :label="a.name" />
                     </t-option-group>
                     <!-- 一个自建智能体都没有时，给一条去新建的入口：
                          否则用户只能看到专家包，会以为「自建的智能体用不上」。 -->
-                    <t-option v-else :value="CREATE_AGENT_OPTION" :label="t('chat.expertPack.mineEmpty')" />
-                    <template #footer v-if="canManageExpertPacks">
-                        <div class="chat-expert-footer" @click.stop="goManageExpertPacks">
+                    <t-option v-else :value="CREATE_AGENT_OPTION" :label="t('chat.assistantPicker.mineEmpty')" />
+                    <template #footer v-if="canManageAgents">
+                        <div class="chat-expert-footer" @click.stop="goManageAgents">
                             <t-icon name="setting" size="14px" />
-                            <span>{{ t('chat.expertPack.manage') }}</span>
+                            <span>{{ t('chat.assistantPicker.manage') }}</span>
                         </div>
                     </template>
                 </t-select>
             </div>
             <!-- 选中岗位专家时，在当前会话里持续提示「这一轮是谁在答」，
                  否则用户只能从下拉框的位置猜，切走之后更分不清。 -->
-            <div v-if="selectedExpertLabel" class="chat-expert-active" :title="t('chat.expertPack.activeHint')">
+            <div v-if="selectedExpertLabel" class="chat-expert-active" :title="t('chat.assistantPicker.activeHint')">
                 <span class="chat-expert-active__dot" aria-hidden="true"></span>
                 <span class="chat-expert-active__text">
-                    {{ t('chat.expertPack.answeringAs', { name: selectedExpertLabel }) }}
+                    {{ t('chat.assistantPicker.answeringAs', { name: selectedExpertLabel }) }}
                 </span>
             </div>
             <div v-if="!sandboxPanel.visible.value" class="sandbox-header-toggle">
@@ -167,7 +163,7 @@
                                 :data-message-id="session.id || undefined">
                                 <div v-if="assistantAgentLabel(session)" class="chat-msg-agent-tag">
                                     <span class="chat-msg-agent-tag__name">{{ assistantAgentLabel(session) }}</span>
-                                    <span class="chat-msg-agent-tag__hint">{{ t('chat.expertPack.messageTagHint') }}</span>
+                                    <span class="chat-msg-agent-tag__hint">{{ t('chat.assistantPicker.messageTagHint') }}</span>
                                 </div>
                                 <botmsg :content="session.content" :session="session" :session-id="session_id"
                                     :user-query="getUserQuery(index)" @scroll-bottom="scrollToBottom"
@@ -296,7 +292,6 @@ import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
 import { getSuggestedQuestions, listAgents, BUILTIN_MAIN_ASSISTANT_ID } from "@/api/agent/index";
 import { hasMineAgents, resolveAssistantId } from "./assistantPicker";
-import { listExpertPacks } from '@/api/expertPack/index';
 import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { useStream } from '../../api/chat/streame'
@@ -394,29 +389,22 @@ const { t } = useI18n();
 // 岗位专家包（v3.48）：选一次，后续每轮都按该岗位的提示与工具执行。
 // 选择存 localStorage——重启客户端后用户不必再选；切回「默认」就回到智研助手。
 const EXPERT_PACK_STORAGE_KEY = 'oem_expert_pack_v1';
-const expertPacks = ref([]);
-// 「我的智能体」（v3.56）：自建智能体此前只能编辑、不能选用——对话页只认专家包。
-// 现在与专家包并列出现在顶部下拉里，发消息时按同样的白名单校验。
+// 岗位专家包已下线（v3.76），顶部下拉只剩「默认助手」与自建智能体。
 // 本文件是纯 JS 的 <script setup>，不要写 TS 注解；元素形如 { id, name, avatar, is_builtin }。
 const myAgents = ref([]);
 /** 下拉里的「默认助手」选项值：不指定 agent_id，由后端用产品主助手（v3.62）。 */
 const DEFAULT_ASSISTANT_OPTION = '__default_assistant__';
 const selectedExpertId = ref(localStorage.getItem(EXPERT_PACK_STORAGE_KEY) || DEFAULT_ASSISTANT_OPTION);
-const assistantCount = computed(() => 1 + expertPacks.value.length + myAgents.value.length);
+const assistantCount = computed(() => 1 + myAgents.value.length);
 /** 顶部提示条文案：只在真的选了专家时出现，默认助手保持安静。 */
 const selectedExpertLabel = computed(() => {
     const id = selectedExpertId.value;
     if (!id || id === DEFAULT_ASSISTANT_OPTION) return '';
-    const pack = expertPacks.value.find((p) => p.id === id);
-    if (pack) return `${pack.avatar || ''} ${pack.name}`.trim();
-    const mine = myAgents.value.find((a) => a.id === id);
-    return mine ? mine.name : '';
+    return lookupAssistantName(id);
 });
 
 function lookupAssistantName(id) {
     if (!id) return '';
-    const pack = expertPacks.value.find((p) => p.id === id);
-    if (pack) return `${pack.avatar || ''} ${pack.name}`.trim();
     const mine = myAgents.value.find((a) => a.id === id);
     return mine ? mine.name : '';
 }
@@ -433,16 +421,14 @@ function assistantAgentLabel(message) {
 /** 本次会话里真实可用的助手 ID 集合，发消息前用它兜底。 */
 const knownAssistantIds = computed(() => [
     BUILTIN_MAIN_ASSISTANT_ID,
-    ...expertPacks.value.map((p) => p.id),
     ...myAgents.value.map((a) => a.id),
 ]);
 const CREATE_AGENT_OPTION = '__create_agent__'
 /** 专家包现在由「助手/智能体」页维护，对话里只留一条指路入口，避免两处都改。 */
-const canManageExpertPacks = computed(() => authStore?.hasRole?.('admin') === true)
+const canManageAgents = computed(() => authStore?.hasRole?.('admin') === true)
 
-function goManageExpertPacks() {
-    // 直接落到专家包页签，而不是让用户再点一次。
-    router.push({ path: '/agents', query: { view: 'expert-packs' } })
+function goManageAgents() {
+    router.push({ path: '/agents' })
 }
 
 function onExpertChange(value) {
@@ -474,7 +460,7 @@ async function loadMyAgents() {
         const disabled = new Set(res?.disabled_own_agent_ids || []);
         return (res?.data || []).filter((a) => !a.is_builtin && !disabled.has(a.id));
     } catch {
-        // 接口失败时退化成只有专家包，不影响正常对话。
+        // 接口失败时退化成只有默认助手，不影响正常对话。
         return [];
     }
 }
@@ -2221,9 +2207,8 @@ onMounted(async () => {
     window.addEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
     if (!props.embeddedMode) {
         // 失败静默：老后端没有这个端点时只有默认助手可选，不打扰用户。
-        expertPacks.value = await listExpertPacks();
         myAgents.value = await loadMyAgents();
-        const known = [BUILTIN_MAIN_ASSISTANT_ID, ...expertPacks.value.map((p) => p.id), ...myAgents.value.map((a) => a.id)];
+        const known = [BUILTIN_MAIN_ASSISTANT_ID, ...myAgents.value.map((a) => a.id)];
         // 旧版本把「默认助手」存成了 builtin-main-assistant，这里折回「不指定」。
         if (selectedExpertId.value === BUILTIN_MAIN_ASSISTANT_ID) {
             selectedExpertId.value = DEFAULT_ASSISTANT_OPTION;

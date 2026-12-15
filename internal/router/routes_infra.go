@@ -66,29 +66,6 @@ func RegisterSettingsBundleRoutes(
 	}
 }
 
-// 岗位专家包（v3.48）：只读列表，不受 FeatCutAgents 影响——对话页要靠它渲染
-// 「专家」下拉，裁掉智能体管理不等于裁掉「按岗位干活」。
-func RegisterExpertPackRoutes(
-	r *gin.RouterGroup,
-	h *handler.ExpertPackHandler,
-	g *rbacGuards,
-) {
-	packs := r.Group("/expert-packs")
-	{
-		packs.GET("", g.Viewer(), h.ListExpertPacks)
-		// 管理接口（v3.60）：会话用户不可见，只有管理员能改包；FullAccess 要求
-		// 与其它设置写接口一致，受限的 scoped key 改不动专家包。
-		admin := packs.Group("/admin", g.Admin())
-		{
-			admin.GET("", h.ListExpertPacksAdmin)
-			admin.GET("/:id", h.GetExpertPackAdmin)
-			admin.POST("", h.CreateExpertPack)
-			admin.PUT("/:id", h.UpdateExpertPack)
-			admin.DELETE("/:id", h.DeleteExpertPack)
-		}
-	}
-}
-
 // Sandbox configs are workspace infrastructure that hold provider credentials.
 // Scoped API keys cannot safely receive partial authority over them yet because
 // mutation can strand remote sandboxes.

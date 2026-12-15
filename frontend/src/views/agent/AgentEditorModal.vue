@@ -1887,7 +1887,6 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { useModalShell } from '@/composables/useModalShell'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
-import { createExpertPack, updateExpertPack } from '@/api/expertPack'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import {
   createAgent,
@@ -1989,15 +1988,6 @@ const props = defineProps<{
   // wired here yet (the modal has 3000+ lines of form inputs); instead
   // we just remove the only mutation surface — the footer button.
   readOnly?: boolean;
-  /**
-   * 传入专家包时，弹窗以「岗位专家包」的身份工作：表单由记录预填，
-   * 保存走 expert-packs 接口而不是 custom_agents。
-   *
-   * 这并非单纯为了省代码量，更是为了消除两套同构编辑器的漂移——之前
-   * ExpertPackEditorModal 复制 AgentEditorModal 后漏传了 :visible、
-   * 又把 navGroups 的 label 写成 title，两个缺陷都是复制造成的。
-   */
-  expertPack?: Record<string, any> | null;
 }>();
 
 const emit = defineEmits<{
@@ -3635,28 +3625,10 @@ watch(() => props.visible, async (val) => {
     editorInitializing.value = true;
     try {
     savedAgent.value = null;
-    expertPackMode.value = !!props.expertPack;
-    expertPackId.value = props.expertPack?.id || '';
     currentSection.value = resolveEditorSection(props.initialSection);
     // 先加载依赖数据（包括默认配置）
     await loadDependencies();
     if (generation !== editorInitializationGeneration || !props.visible) return;
-
-    // 专家包走同一套表单：把扁平记录映射成 CustomAgent 形态后，
-    // 下面的 edit 分支会把缺省字段补齐（与加载智能体时完全一致）。
-    if (props.expertPack) {
-      const mapped = expertPackToAgent(props.expertPack);
-      if (generation !== editorInitializationGeneration || !props.visible) return;
-      const agentData = JSON.parse(JSON.stringify(mapped));
-      agentData.config = { ...JSON.parse(JSON.stringify(defaultFormData.config)), ...agentData.config };
-      agentData.config.knowledge_bases = agentData.config.knowledge_bases || [];
-      agentData.config.allowed_tools = normalizeLegacyToolNames(agentData.config.allowed_tools || []);
-      isInitializing.value = true;
-      formData.value = agentData;
-      keepAllowedToolsUnset.value = false;
-      storedToolNames.value = [...agentData.config.allowed_tools];
-      return;
-    }
 
     if (props.mode === 'edit' && props.agent) {
       // 深度复制对象以避免引用问题
@@ -5145,95 +5117,8 @@ const handleSave = async () => {
 
   if (hostOnly.value) formData.value.config.sandbox_config_id = ''
 
-  // 专家包保存到它自己的接口：后端记录是扁平的，不能直接塞 CustomAgent 结构。
-  if (editingExpertPack.value) {
-    saving.value = true;
-    try {
-      const packPayload = agentToExpertPackPayload();
-      const targetId = expertPackId.value;
-      if (targetId) {
-        await updateExpertPack(targetId, packPayload as any);
-        MessagePlugin.success(t('settings.expertPacks.saved'));
-        emit('success');
-        handleClose();
-      } else {
-        const created: any = await createExpertPack(packPayload as any);
-        expertPackId.value = created?.id || '';
-        MessagePlugin.success(t('settings.expertPacks.saved'));
-        currentSection.value = 'basic';
-        emit('success', created);
-      }
-      modalShell.markClean();
-    } catch (e: any) {
-      MessagePlugin.error(e?.message || t('settings.expertPacks.saveFailed'));
-    } finally {
-      saving.value = false;
-    }
-    return;
-  }
-/**
- * 专家包记录（扁平） → CustomAgent 形态：字段一一对应，没有对应关系的
- * （MCP、技能、沙箱等）保持默认，因为专家包后端本来就不存这些。
- */
-function expertPackToAgent(pack: Record<string, any>): CustomAgent {
-  return {
-    id: pack.id || '',
-    name: pack.name || '',
-    description: pack.description || '',
-    is_builtin: false,
-    config: {
-      avatar: pack.avatar || '',
-      system_prompt: pack.system_prompt || '',
-      agent_mode: 'smart-reasoning',
-      agent_type: 'rag-qa',
-      allowed_tools: Array.isArray(pack.allowed_tools) ? [...pack.allowed_tools] : [],
-      kb_selection_mode: pack.kb_selection_mode || 'all',
-      knowledge_bases: Array.isArray(pack.knowledge_bases) ? [...pack.knowledge_bases] : [],
-      temperature: pack.temperature,
-      embedding_top_k: pack.embedding_top_k,
-      keyword_threshold: pack.keyword_threshold,
-      vector_threshold: pack.vector_threshold,
-      rerank_top_k: pack.rerank_top_k,
-      rerank_threshold: pack.rerank_threshold,
-    },
-  } as unknown as CustomAgent;
-}
 
-/** 当前弹窗是否在编辑岗位专家包（传了记录，或新建已成功过一次）。 */
-const expertPackMode = ref(false);
-const expertPackId = ref('');
-const editingExpertPack = computed(() => expertPackMode.value);
 
-/** 标题随身份变化：专家包与智能体共用这个弹窗，标题不能写死。 */
-const editorTitle = computed(() => {
-  if (editingExpertPack.value) {
-    return expertPackId.value ? t('settings.expertPacks.editTitle') : t('settings.expertPacks.createTitle');
-  }
-  return editorMode.value === 'create' ? t('agent.editor.createTitle') : t('agent.editor.editTitle');
-});
-
-/** CustomAgent 表单 → 专家包记录（只保留专家包能存的字段）。 */
-function agentToExpertPackPayload(): Record<string, any> {
-  const c: any = formData.value.config || {};
-  const payload: Record<string, any> = {
-    name: formData.value.name,
-    description: formData.value.description,
-    avatar: c.avatar,
-    system_prompt: c.system_prompt,
-    allowed_tools: Array.isArray(c.allowed_tools) && c.allowed_tools.length ? c.allowed_tools : null,
-    kb_selection_mode: c.kb_selection_mode || 'all',
-    temperature: c.temperature,
-    embedding_top_k: c.embedding_top_k,
-    keyword_threshold: c.keyword_threshold,
-    vector_threshold: c.vector_threshold,
-    rerank_top_k: c.rerank_top_k,
-    rerank_threshold: c.rerank_threshold,
-  };
-  if (payload.kb_selection_mode === 'selected') {
-    payload.knowledge_bases = c.knowledge_bases || [];
-  }
-  return payload;
-}
 
   const payload = { ...formData.value, config: serializeAgentPrompts({ ...formData.value.config, allowed_tools: allowedToolsToSave() }, promptTemplates.value) };
   saving.value = true;
