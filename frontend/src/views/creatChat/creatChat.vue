@@ -356,6 +356,8 @@ function pickProject(project: Project) {
  * 并带上一个动作：清空选择 → 回到临时对话。
  */
 const TEMPORARY_MENU_KEY = '__temporary_chat__';
+// 分隔项在 tdesign 里只需要 divider:true，content 不能写成 '-'，否则会渲染成一个可选条目。
+const DIVIDER_MENU_KEY = '__divider__';
 
 const projectMenuOptions = computed(() => {
     const projects = [...projectStore.projects];
@@ -370,9 +372,11 @@ const projectMenuOptions = computed(() => {
             content: p.is_default ? `${p.name} · ${t('project.default')}` : p.name,
             value: p.id,
         })),
-        { content: '-', divider: true, value: 'divider' },
+        ...(projects.length
+            ? [{ content: '———', divider: true, value: DIVIDER_MENU_KEY }]
+            : []),
         {
-            content: `🏷 ${t('project.goTemporary')}`,
+            content: t('project.goTemporary'),
             value: TEMPORARY_MENU_KEY,
             theme: activeProject.value ? ('default' as const) : ('primary' as const),
         },
@@ -380,7 +384,7 @@ const projectMenuOptions = computed(() => {
 });
 
 function onProjectMenuClick({ value }: { value: string | number }) {
-    if (value === 'divider') return;
+    if (value === DIVIDER_MENU_KEY) return;
     if (value === TEMPORARY_MENU_KEY) {
         skipProject();
         return;
