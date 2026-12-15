@@ -70,14 +70,30 @@
                     </span>
 
                     <div class="project-scope__actions">
-                        <t-dropdown :options="projectMenuOptions" :max-height="280" :min-column-width="220"
-                            :disabled="!projectStore.projects.length" trigger="click" placement="top-left"
-                            @click="onProjectMenuClick">
+                        <t-popup v-model:visible="projectMenuVisible" trigger="click" placement="top-left"
+                            :disabled="!projectStore.projects.length" :overlay-style="{ zIndex: 2200 }"
+                            destroy-on-close>
                             <button type="button" class="project-scope__btn" :disabled="!projectStore.projects.length">
                                 <t-icon name="swap" size="14px" />
                                 <span>{{ activeProject ? t('project.switchAction') : t('project.selectAction') }}</span>
                             </button>
-                        </t-dropdown>
+                            <template #content>
+                                <div class="project-menu" role="menu">
+                                    <button v-for="item in projectMenuItems" :key="item.value" type="button"
+                                        class="project-menu__item" role="menuitem" :class="{ 'is-active': item.active }"
+                                        :title="item.hint || item.label" @click="onProjectMenuSelect(item.value)">
+                                        <span class="project-menu__label">{{ item.label }}</span>
+                                        <span v-if="item.hint" class="project-menu__hint">{{ item.hint }}</span>
+                                    </button>
+                                    <div class="project-menu__divider" role="separator" aria-orientation="horizontal" />
+                                    <button type="button" class="project-menu__item is-temporary"
+                                        :class="{ 'is-active': !activeProject }" role="menuitem"
+                                        @click="onProjectMenuSelect(TEMPORARY_MENU_KEY)">
+                                        <span class="project-menu__label">{{ t('project.goTemporary') }}</span>
+                                    </button>
+                                </div>
+                            </template>
+                        </t-popup>
                         <button type="button" class="project-scope__btn" :disabled="creatingProject"
                             @click="createProjectFromBar">
                             <t-icon name="add" size="14px" />
@@ -356,35 +372,27 @@ function pickProject(project: Project) {
  * 并带上一个动作：清空选择 → 回到临时对话。
  */
 const TEMPORARY_MENU_KEY = '__temporary_chat__';
-// 分隔项在 tdesign 里只需要 divider:true，content 不能写成 '-'，否则会渲染成一个可选条目。
-const DIVIDER_MENU_KEY = '__divider__';
 
-const projectMenuOptions = computed(() => {
+const projectMenuVisible = ref(false);
+
+// 菜单自己渲染，不用 t-dropdown 的 options：options 里任何条目都会被渲染成可点的一行，
+// 没有「只画分隔线」的形态，兜不住整洁的分隔。
+const projectMenuItems = computed(() => {
     const projects = [...projectStore.projects];
     projects.sort((a, b) => {
         if (Boolean(a.is_default) !== Boolean(b.is_default)) return a.is_default ? -1 : 1;
         return a.name.localeCompare(b.name, 'zh-Hans-CN');
     });
-    // 「临时对话」固定收在最后并加分隔线：项目再多也不会把它挤出可见范围，
-    // 未选项目时也要能看到这条出口，而不是只有选中过项目才出现。
-    return [
-        ...projects.map((p) => ({
-            content: p.is_default ? `${p.name} · ${t('project.default')}` : p.name,
-            value: p.id,
-        })),
-        ...(projects.length
-            ? [{ content: '———', divider: true, value: DIVIDER_MENU_KEY }]
-            : []),
-        {
-            content: t('project.goTemporary'),
-            value: TEMPORARY_MENU_KEY,
-            theme: activeProject.value ? ('default' as const) : ('primary' as const),
-        },
-    ];
+    return projects.map((p) => ({
+        value: p.id,
+        label: p.is_default ? `${p.name} · ${t('project.default')}` : p.name,
+        hint: (p as any).project_dir || '',
+        active: activeProject.value?.id === p.id,
+    }));
 });
 
-function onProjectMenuClick({ value }: { value: string | number }) {
-    if (value === DIVIDER_MENU_KEY) return;
+function onProjectMenuSelect(value: string) {
+    projectMenuVisible.value = false;
     if (value === TEMPORARY_MENU_KEY) {
         skipProject();
         return;
@@ -752,6 +760,70 @@ const handleKBEditorSuccess = (kbId: string) => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.project-menu {
+    min-width: 220px;
+    max-width: 360px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+}
+
+.project-menu__item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: 100%;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: var(--td-radius-default, 6px);
+    background: transparent;
+    color: var(--td-text-color-primary);
+    font-size: var(--app-text-sm, 13px);
+    line-height: 18px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--td-bg-color-container-hover);
+    }
+
+    &.is-active {
+        color: var(--td-brand-color);
+        font-weight: 500;
+    }
+
+    &.is-temporary {
+        color: var(--td-text-color-secondary);
+
+        &.is-active {
+            color: var(--td-brand-color);
+        }
+    }
+}
+
+.project-menu__label,
+.project-menu__hint {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-menu__hint {
+    color: var(--td-text-color-placeholder);
+    font-size: var(--app-text-xs, 12px);
+}
+
+.project-menu__divider {
+    flex: 0 0 auto;
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--td-component-stroke);
 }
 
 .project-scope__actions {
