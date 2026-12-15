@@ -132,7 +132,7 @@ func (s *ExpertPackService) Get(ctx context.Context, tenantID uint64, id string)
 		return nil, err
 	}
 	base := types.GetBuiltinAgentWithContext(ctx, id, tenantID)
-	view := &types.ExpertPackAdminView{ID: id, Enabled: true}
+	view := &types.ExpertPackAdminView{ID: id, Enabled: true, Scope: types.ExpertPackScopeWorkspace}
 	if base != nil {
 		view.Name = base.Name
 		view.Description = base.Description
@@ -228,15 +228,16 @@ func (s *ExpertPackService) ListAdmin(ctx context.Context, tenantID uint64) ([]*
 	sort.SliceStable(custom, func(i, j int) bool { return custom[i].Position < custom[j].Position })
 	for _, rec := range custom {
 		views = append(views, &types.ExpertPackAdminView{
-			ID:          rec.ID,
-			Name:        firstNonEmpty(rec.Name, rec.ID),
-			Description: rec.Description,
-			Avatar:      rec.Avatar,
-			Enabled:     rec.Enabled,
-			Position:    rec.Position,
-			IsCustom:    true,
+			ID:           rec.ID,
+			Scope:        types.ExpertPackScopeWorkspace,
+			Name:         firstNonEmpty(rec.Name, rec.ID),
+			Description:  rec.Description,
+			Avatar:       rec.Avatar,
+			Enabled:      rec.Enabled,
+			Position:     rec.Position,
+			IsCustom:     true,
 			IsOverridden: true,
-			UpdatedAt:   rec.UpdatedAt,
+			UpdatedAt:    rec.UpdatedAt,
 		})
 	}
 	return views, nil
@@ -262,9 +263,22 @@ func (s *ExpertPackService) Save(ctx context.Context, tenantID uint64, id string
 		return nil, err
 	}
 	if rec == nil {
-		rec = &types.ExpertPackRecord{ID: id, TenantID: tenantID, Enabled: true}
+		rec = &types.ExpertPackRecord{
+			ID:       id,
+			TenantID: tenantID,
+			Enabled:  true,
+			Scope:    types.ExpertPackScopeWorkspace,
+		}
 	}
 	base := types.GetBuiltinAgentWithContext(ctx, id, tenantID)
+	// 种子来源决定「删除后是回落 YAML 还是彻底消失」。新建时按 YAML 里
+	// 是否真有这个 id 判定；已有行不动，避免升级前建的包被改判成内置。
+	if rec.SeedSource == "" {
+		rec.SeedSource = types.ExpertPackSeedCustom
+		if base != nil {
+			rec.SeedSource = types.ExpertPackSeedBuiltin
+		}
+	}
 	if base == nil && isNew {
 		// 新建包默认沿用内置助手的检索口径，避免空值落到“0 条召回”。
 		rec.KBSelectionMode = "selected"

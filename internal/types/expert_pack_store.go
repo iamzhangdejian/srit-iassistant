@@ -7,6 +7,20 @@ import (
 	"time"
 )
 
+// 专家包记录的 scope：岗位专家包属于工作区，全员可见、由管理员维护。
+const (
+	ExpertPackScopeWorkspace = "workspace"
+	ExpertPackScopePersonal  = "personal"
+)
+
+// 专家包记录的种子来源。
+const (
+	// ExpertPackSeedBuiltin：本行是 YAML 内置包的覆盖内容，删除后回落 YAML。
+	ExpertPackSeedBuiltin = "builtin"
+	// ExpertPackSeedCustom：运营在界面上新建，删除后彻底消失。
+	ExpertPackSeedCustom = "custom"
+)
+
 // ExpertPackRecord 是「岗位专家包」在库里的形态（v3.60）。
 //
 // 为什么单独建表、而不是写进 custom_agents：专家包有两类——YAML 里随包分发的
@@ -14,24 +28,32 @@ import (
 // 后者压根不在 YAML 里。用一张表统一表达「覆盖 + 新增」，读取时与 YAML 合并，
 // 就不会出现「有的包能改、有的包改不了」的两种行为。
 type ExpertPackRecord struct {
-	ID              string    `json:"id" gorm:"primaryKey;type:varchar(128)"`
-	TenantID        uint64    `json:"-" gorm:"not null;index"`
-	Name            string    `json:"name" gorm:"type:varchar(255);not null"`
-	Description     string    `json:"description" gorm:"type:text;not null"`
-	Avatar          string    `json:"avatar" gorm:"type:varchar(64);not null"`
-	SystemPrompt    string    `json:"system_prompt" gorm:"type:text;not null"`
-	AllowedTools    []string  `json:"allowed_tools" gorm:"serializer:json;type:text;not null"`
-	KBSelectionMode string    `json:"kb_selection_mode" gorm:"type:varchar(32);not null"`
-	Temperature     float64   `json:"temperature" gorm:"not null"`
-	EmbeddingTopK   int       `json:"embedding_top_k" gorm:"not null"`
+	ID               string   `json:"id" gorm:"primaryKey;type:varchar(128)"`
+	TenantID         uint64   `json:"-" gorm:"not null;index"`
+	Name             string   `json:"name" gorm:"type:varchar(255);not null"`
+	Description      string   `json:"description" gorm:"type:text;not null"`
+	Avatar           string   `json:"avatar" gorm:"type:varchar(64);not null"`
+	SystemPrompt     string   `json:"system_prompt" gorm:"type:text;not null"`
+	AllowedTools     []string `json:"allowed_tools" gorm:"serializer:json;type:text;not null"`
+	KBSelectionMode  string   `json:"kb_selection_mode" gorm:"type:varchar(32);not null"`
+	Temperature      float64  `json:"temperature" gorm:"not null"`
+	EmbeddingTopK    int      `json:"embedding_top_k" gorm:"not null"`
 	KeywordThreshold float64  `json:"keyword_threshold" gorm:"not null"`
 	VectorThreshold  float64  `json:"vector_threshold" gorm:"not null"`
 	RerankTopK       int      `json:"rerank_top_k" gorm:"not null"`
 	RerankThreshold  float64  `json:"rerank_threshold" gorm:"not null"`
-	Enabled         bool      `json:"enabled" gorm:"not null;default:true"`
-	Position        int       `json:"position" gorm:"not null;default:0"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	// Scope 标记这条记录属于哪一类：workspace（岗位专家包，管理员配置、全员可见）
+	// 或 personal（个人智能体）。两者运行时是同一个 CustomAgent，
+	// 只是可见范围不同，所以放在同一层表达。
+	Scope string `json:"scope" gorm:"type:varchar(32);not null;default:'workspace'"`
+	// SeedSource 记录是否来自 YAML：builtin 表示本行是内置包的覆盖内容，
+	// 删除后回落 YAML；custom 表示运营新建，删除后彻底消失。
+	// 空串是老数据，读取时按 YAML 是否存在补写。
+	SeedSource string    `json:"seed_source" gorm:"type:varchar(32);not null;default:''"`
+	Enabled    bool      `json:"enabled" gorm:"not null;default:true"`
+	Position   int       `json:"position" gorm:"not null;default:0"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // TableName pins the table; the default pluralisation is not what the
@@ -107,7 +129,10 @@ func BuildExpertPackAgent(rec *ExpertPackRecord, tenantID uint64) *CustomAgent {
 // ExpertPackAdminView 是管理页用的完整视图：包含提示词与检索参数，只下发给
 // 管理员接口；对话页仍只拿 ExpertPack 的最小视图。
 type ExpertPackAdminView struct {
-	ID               string    `json:"id"`
+	ID string `json:"id"`
+	// Scope 恒为 workspace：岗位专家包是工作区级资产。
+	// 暴露它是为了让前端不必再靠「是不是内置」来猜分类。
+	Scope            string    `json:"scope"`
 	Name             string    `json:"name"`
 	Description      string    `json:"description"`
 	Avatar           string    `json:"avatar"`
