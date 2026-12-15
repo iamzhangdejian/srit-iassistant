@@ -641,6 +641,10 @@ export default {
     skip: 'Ask without a project (temporary chat)',
     optionalHint: 'A project is optional — asking right away creates a one-off chat under “Recent” in the sidebar.',
     temporaryBadge: 'One-off chat',
+    selectProject: 'Choose a project',
+    switchProject: 'Switch project',
+    newProject: 'New project',
+    useTemporary: 'Switch to a one-off chat',
     newSession: 'New session'
   },
   menu: {

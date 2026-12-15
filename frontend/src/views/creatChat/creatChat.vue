@@ -52,34 +52,42 @@
                     让用户点一下就能开始，而不是只丢一句「请从左侧新建会话」
                     却找不到入口（那个 + 图标只在悬停项目行时才出现）。
                 -->
-                <div v-if="hostSandboxEnabled && activeProject" class="project-dir-bar is-bound">
-                    <t-icon name="folder" size="16px" class="project-dir-bar__icon" />
-                    <span class="project-dir-bar__name" :title="activeProject.host_dir">{{ activeProject.name }}</span>
-                </div>
-                <div v-else-if="hostSandboxEnabled && projectsReady" class="project-dir-bar is-empty">
-                    <div class="project-picker">
-                        <p class="project-picker__hint">{{ t('project.pickFirst') }}</p>
-                        <!-- v3.66：项目不是必选项。不选也能直接提问，会话落在
-                             侧栏「最近对话」，标为临时对话；选了就挂到项目下。 -->
-                        <p class="project-picker__subhint">{{ t('project.optionalHint') }}</p>
-                        <div v-if="projectStore.projects.length" class="project-picker__list">
-                            <button v-for="project in projectStore.projects" :key="project.id" type="button"
-                                class="project-picker__item" :title="project.host_dir"
-                                @click="pickProject(project)">
-                                <t-icon name="folder" size="16px" />
-                                <span class="project-picker__name">{{ project.name }}</span>
-                                <span v-if="project.is_default" class="project-picker__badge">{{ t('project.default') }}</span>
+                <!--
+                    会话归属的项目（v3.67）。
+                    项目多的部门里「把项目平铺成一行行按钮」根本放不下，所以这里收成
+                    一条窄行：左侧是当前状态（已绑定项目名 / 未选项目的提示），
+                    中间是「选项目 / 换项目」的下拉快入口，右侧是「新建项目」
+                    与「临时对话」。项目列表在下拉里滚动 + 可搜索，不再随项目数撑开页面。
+                    对话中途换项目仍然改变不了已发消息的归属，所以只作用于下一个问题。
+                -->
+                <div v-if="hostSandboxEnabled && projectsReady" class="project-scope">
+                    <span class="project-scope__state" :class="{ 'is-empty': !activeProject }">
+                        <t-icon :name="activeProject ? 'folder' : 'folder-open'" size="16px"
+                            class="project-scope__icon" />
+                        <span v-if="activeProject" class="project-scope__name"
+                            :title="activeProject.host_dir">{{ activeProject.name }}</span>
+                        <span v-else class="project-scope__hint">{{ t('project.pickFirst') }}</span>
+                    </span>
+
+                    <div class="project-scope__actions">
+                        <t-dropdown :options="projectMenuOptions" :max-height="280" :min-column-width="220"
+                            :disabled="!projectStore.projects.length" trigger="click" placement="top-left"
+                            @click="onProjectMenuClick">
+                            <button type="button" class="project-scope__btn" :disabled="!projectStore.projects.length">
+                                <t-icon name="swap" size="14px" />
+                                <span>{{ activeProject ? t('project.switchProject') : t('project.selectProject') }}</span>
                             </button>
-                        </div>
-                        <div class="project-picker__actions">
-                            <button v-if="!projectStore.projects.length" type="button" class="project-picker__create"
-                                @click="createProjectThenStart">
-                                {{ t('project.createFromPicker') }}
-                            </button>
-                            <button type="button" class="project-picker__skip" @click="skipProject">
-                                {{ t('project.skip') }}
-                            </button>
-                        </div>
+                        </t-dropdown>
+                        <button type="button" class="project-scope__btn" :disabled="creatingProject"
+                            @click="createProjectFromBar">
+                            <t-icon name="add" size="14px" />
+                            <span>{{ t('project.newProject') }}</span>
+                        </button>
+                        <button v-if="activeProject" type="button" class="project-scope__btn is-subtle"
+                            @click="skipProject">
+                            {{ t('project.useTemporary') }}
+                        </button>
+                        <span v-else class="project-scope__badge">{{ t('project.temporaryBadge') }}</span>
                     </div>
                 </div>
                 <InputField ref="inputFieldRef" @send-msg="sendMsg"></InputField>
@@ -339,6 +347,60 @@ function pickProject(project: Project) {
     pickedProjectId.value = project.id;
     selectedProjectDir.value = project.host_dir;
     void router.replace({ path: route.path, query: { ...route.query, project: project.id } });
+}
+
+/**
+ * 「选项目 / 换项目」下拉的菜单项（v3.67）。
+ *
+ * 项目可能上百个，平铺按钮放不下；下拉里按「默认项目优先、其余按名称」排，
+ * 并带上一个动作：清空选择 → 回到临时对话。
+ */
+const TEMPORARY_MENU_KEY = '__temporary_chat__';
+
+const projectMenuOptions = computed(() => {
+    const projects = [...projectStore.projects];
+    projects.sort((a, b) => {
+        if (Boolean(a.is_default) !== Boolean(b.is_default)) return a.is_default ? -1 : 1;
+        return a.name.localeCompare(b.name, 'zh-Hans-CN');
+    });
+    return [
+        ...(activeProject.value
+            ? [{ content: t('project.useTemporary'), value: TEMPORARY_MENU_KEY, theme: 'default' as const }]
+            : []),
+        ...projects.map((p) => ({
+            content: p.is_default ? `${p.name} · ${t('project.default')}` : p.name,
+            value: p.id,
+        })),
+    ];
+});
+
+function onProjectMenuClick({ value }: { value: string | number }) {
+    if (value === TEMPORARY_MENU_KEY) {
+        skipProject();
+        return;
+    }
+    const project = projectStore.projects.find((p) => p.id === value);
+    if (project) pickProject(project);
+}
+
+/** 项目栏上的「新建项目」：建好立刻选中，输入框保持焦点，用户接着提问即可。 */
+const creatingProject = ref(false);
+async function createProjectFromBar() {
+    if (creatingProject.value) return;
+    creatingProject.value = true;
+    try {
+        const created = await projectStore.createFromPicker();
+        if (created) {
+            pickProject(created);
+            expandedProjectRefresh();
+            nextTick(() => inputFieldRef.value?.focusInput?.());
+        }
+    } catch (err) {
+        console.error('[createChat] 创建项目失败', err);
+        MessagePlugin.error(t('project.createFailed'));
+    } finally {
+        creatingProject.value = false;
+    }
 }
 
 /**
@@ -630,6 +692,103 @@ const handleKBEditorSuccess = (kbId: string) => {
         border-color: var(--td-brand-color);
         color: var(--td-brand-color);
     }
+}
+
+/*
+ * 项目作用域条（v3.67）：一条窄行代替原先平铺的项目按钮墙。
+ * 项目多时靠下拉承载，状态与动作同一行，高度固定不随项目数变化。
+ */
+.project-scope {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    align-self: stretch;
+    min-height: 28px;
+    padding: 0 2px 2px;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-sm);
+}
+
+.project-scope__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+
+    &.is-empty {
+        color: var(--td-text-color-placeholder);
+    }
+}
+
+.project-scope__icon {
+    flex: 0 0 auto;
+    color: var(--td-text-color-placeholder);
+}
+
+.project-scope__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--td-text-color-primary);
+    font-weight: 500;
+}
+
+.project-scope__hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-scope__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.project-scope__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border: 1px solid var(--td-component-stroke);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-xs, 12px);
+    line-height: 18px;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+
+    &:hover:not(:disabled) {
+        border-color: var(--td-brand-color);
+        color: var(--td-brand-color);
+        background: var(--td-bg-color-secondarycontainer-hover);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    &.is-subtle {
+        border-style: dashed;
+    }
+}
+
+.project-scope__badge {
+    padding: 1px 8px;
+    border: 1px dashed var(--td-component-stroke);
+    border-radius: 999px;
+    color: var(--td-text-color-placeholder);
+    font-size: var(--app-text-xs, 12px);
+    line-height: 18px;
+    white-space: nowrap;
 }
 
 .project-picker__create {
