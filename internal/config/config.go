@@ -382,10 +382,18 @@ type OIDCAuthConfig struct {
 	UserInfoMapping       *OIDCUserInfoMapping `yaml:"user_info_mapping"      json:"user_info_mapping"`
 }
 
-// PromptTemplateI18n holds localized name and description for a prompt template.
+// PromptTemplateI18n holds localized name, description and body for a prompt template.
+//
+// Content 是 v3.77 补上的：在此之前只有名称和描述能本地化，正文 content
+// 全语种共用同一段。结果是中文界面下模型收到的系统提示词仍是英文，
+// 末尾的 "Default response language: {{language}}" 只能把回复语种拉回中文，
+// 指令本身与回复语种割裂——理解偏差与措辞漂移由此产生。
+//
+// 留空表示沿用模板的顶层 content，因此只补需要的语种即可。
 type PromptTemplateI18n struct {
 	Name        string `yaml:"name"        json:"name"`
 	Description string `yaml:"description" json:"description"`
+	Content     string `yaml:"content"     json:"content,omitempty"`
 }
 
 // PromptTemplate 提示词模板
@@ -460,10 +468,13 @@ func DefaultTemplateByMode(templates []PromptTemplate, mode string) *PromptTempl
 	return DefaultTemplate(templates)
 }
 
-// LocalizeTemplates returns a deep copy of the template list with Name and
-// Description replaced according to the given locale.  Fallback chain:
+// LocalizeTemplates returns a deep copy of the template list with Name,
+// Description and Content replaced according to the given locale.  Fallback chain:
 //
-//	locale → primary language (e.g. "zh" from "zh-CN") → original Name/Description.
+//	locale → primary language (e.g. "zh" from "zh-CN") → original fields.
+//
+// 字段为空时保留原值而不是清空：只补了 Content 的语种不会丢掉顶层名称，
+// 反之亦然。
 //
 // The returned slice is safe to serialise directly; it never mutates the original.
 func LocalizeTemplates(templates []PromptTemplate, locale string) []PromptTemplate {
@@ -491,6 +502,9 @@ func LocalizeTemplates(templates []PromptTemplate, locale string) []PromptTempla
 		}
 		if l10n.Description != "" {
 			out[i].Description = l10n.Description
+		}
+		if l10n.Content != "" {
+			out[i].Content = l10n.Content
 		}
 	}
 	return out

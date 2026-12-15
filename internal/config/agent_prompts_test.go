@@ -26,13 +26,13 @@ func TestResolveCustomAgentPrompts(t *testing.T) {
 			a := &types.CustomAgent{Config: types.CustomAgentConfig{
 				AgentMode: mode, SystemPromptID: id, ContextTemplateID: "context",
 			}}
-			system, context := cfg.ResolveCustomAgentPrompts(a)
+			system, context := cfg.ResolveCustomAgentPrompts(a, "en-US")
 			require.Equal(t, want, system)
 			require.Equal(t, "context v1", context)
 			require.Empty(t, a.Config.SystemPrompt, "resolution must not freeze the reference")
 			a.Config.SystemPrompt = "  My custom {{language}} instructions\n"
 			a.Config.ContextTemplate = "custom context"
-			system, context = cfg.ResolveCustomAgentPrompts(a)
+			system, context = cfg.ResolveCustomAgentPrompts(a, "en-US")
 			require.Equal(t, a.Config.SystemPrompt, system)
 			require.Equal(t, "custom context", context)
 		})
@@ -41,14 +41,42 @@ func TestResolveCustomAgentPrompts(t *testing.T) {
 		AgentMode: "smart-reasoning", SystemPromptID: "agent",
 	}}
 	cfg.PromptTemplates.AgentSystemPrompt[0].Content = "agent v2"
-	system, _ := cfg.ResolveCustomAgentPrompts(a)
+	system, _ := cfg.ResolveCustomAgentPrompts(a, "en-US")
 	require.Equal(t, "agent v2", system)
 	a.Config.SystemPromptID = "context"
-	system, _ = cfg.ResolveCustomAgentPrompts(a)
+	system, _ = cfg.ResolveCustomAgentPrompts(a, "en-US")
 	require.Empty(t, system, "do not resolve references across field boundaries")
 	var unavailable *Config
-	system, _ = unavailable.ResolveCustomAgentPrompts(a)
+	system, _ = unavailable.ResolveCustomAgentPrompts(a, "en-US")
 	require.Empty(t, system)
+}
+
+// v3.77：系统提示词正文要随请求语言切换。此前只有名称/描述能本地化，
+// 中文界面下模型收到的仍是英文正文。
+func TestResolveCustomAgentPromptsLocalizesContent(t *testing.T) {
+	cfg := &Config{PromptTemplates: &PromptTemplatesConfig{
+		SystemPrompt: []PromptTemplate{{
+			ID:      "normal",
+			Content: "You are a helpful assistant.",
+			I18n: map[string]PromptTemplateI18n{
+				"zh-CN": {Content: "你是一个乐于助人的助手。"},
+			},
+		}},
+	}}
+	a := &types.CustomAgent{Config: types.CustomAgentConfig{
+		AgentMode: "quick-answer", SystemPromptID: "normal",
+	}}
+
+	zh, _ := cfg.ResolveCustomAgentPrompts(a, "zh-CN")
+	require.Equal(t, "你是一个乐于助人的助手。", zh)
+
+	en, _ := cfg.ResolveCustomAgentPrompts(a, "en-US")
+	require.Equal(t, "You are a helpful assistant.", en, "未翻译语种回退到顶层正文")
+
+	// 用户自己写的提示词永远优先，不受语种影响。
+	a.Config.SystemPrompt = "我的自定义指令"
+	zh, _ = cfg.ResolveCustomAgentPrompts(a, "zh-CN")
+	require.Equal(t, "我的自定义指令", zh)
 }
 
 func TestContextTemplatesKeepUserRequestSeparateFromSourceData(t *testing.T) {

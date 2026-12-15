@@ -684,7 +684,7 @@ func (s *sessionService) buildAgentConfig(
 	applyPerRequestMCPScope(ctx, agentConfig, customAgent.Config.MCPServices, isSharedAgent, req.MCPServiceIDs)
 
 	// Use custom agent's system prompt if specified
-	if systemPrompt, _ := s.cfg.ResolveCustomAgentPrompts(customAgent); systemPrompt != "" {
+	if systemPrompt, _ := s.cfg.ResolveCustomAgentPrompts(customAgent, types.LanguageFromContextOrDefault(ctx)); systemPrompt != "" {
 		agentConfig.UseCustomSystemPrompt = true
 		agentConfig.SystemPrompt = systemPrompt
 	}

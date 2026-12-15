@@ -237,12 +237,14 @@ func (s *sessionService) applyAgentOverridesToChatManage(
 	customAgent.EnsureDefaults()
 
 	// Resolve inherited templates at request time; saved custom text remains authoritative.
-	systemPrompt, contextTemplate := s.cfg.ResolveCustomAgentPrompts(customAgent)
+	// 模板正文按请求语言本地化：中文界面拿中文系统提示词，其余语种回退英文原文。
+	lang := types.LanguageFromContextOrDefault(ctx)
+	systemPrompt, contextTemplate := s.cfg.ResolveCustomAgentPrompts(customAgent, lang)
 	if !retrievalEnabled {
 		// Pure chat: ignore the knowledge-base prompt entirely. Explicit custom
 		// text is also replaced because a KB-oriented persona ("answer only from
 		// the reference materials") is exactly what breaks general conversation.
-		systemPrompt = s.cfg.ResolvePureChatPrompt()
+		systemPrompt = s.cfg.ResolvePureChatPrompt(lang)
 		logger.Infof(ctx, "Pure chat turn: using generic conversation system prompt")
 	}
 	if systemPrompt != "" {

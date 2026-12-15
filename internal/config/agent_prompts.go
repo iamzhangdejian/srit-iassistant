@@ -11,7 +11,12 @@ import (
 // text always wins, including legacy saved prompts; never rewrite user content.
 // References are scoped to their field/mode so a context template cannot become
 // system instructions just because it has a matching ID.
-func (c *Config) ResolveCustomAgentPrompts(agent *types.CustomAgent) (system, context string) {
+//
+// locale 决定模板正文与上下文的语种（如 "zh-CN"）：此前 system_prompt_id 解析出的
+// content 全语种共用同一段英文，中文界面下模型收到的仍是英文指令，只能靠末尾
+// 的 "Default response language" 把回复语种拉回来。调用方应传
+// types.LanguageFromContextOrDefault(ctx)；传空串则沿用模板默认正文。
+func (c *Config) ResolveCustomAgentPrompts(agent *types.CustomAgent, locale string) (system, context string) {
 	if agent == nil {
 		return "", ""
 	}
@@ -23,7 +28,7 @@ func (c *Config) ResolveCustomAgentPrompts(agent *types.CustomAgent) (system, co
 		if body != "" || id == "" {
 			return body
 		}
-		for _, template := range templates {
+		for _, template := range LocalizeTemplates(templates, locale) {
 			if template.ID == id {
 				return template.Content
 			}
@@ -57,9 +62,9 @@ Default response language: {{language}}; follow an explicit request for another 
 // ordinary questions such as the current date or offline general knowledge.
 // Resolution order: the pure_chat template in prompt_templates, then a built-in
 // fallback.
-func (c *Config) ResolvePureChatPrompt() string {
+func (c *Config) ResolvePureChatPrompt(locale string) string {
 	if c != nil && c.PromptTemplates != nil {
-		for _, template := range c.PromptTemplates.SystemPrompt {
+		for _, template := range LocalizeTemplates(c.PromptTemplates.SystemPrompt, locale) {
 			if template.ID == PureChatTemplateID && strings.TrimSpace(template.Content) != "" {
 				return template.Content
 			}
