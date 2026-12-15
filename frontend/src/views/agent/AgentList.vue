@@ -8,30 +8,29 @@
               <ResourceIcon type="agent" :size="24" />
               {{ $t('agent.title') }}
             </h2>
-            <!-- v3.73：两个页签共用同一套操作区（排序 + 两个创建按钮），位置与顺序完全一致，
-                 切换页签时按钮不位移。专家包页签下按钮文案与目标是专家包。 -->
+            <!-- v3.74：两个创建入口合成一组分段按钮。旧样式把它们压成 28×28 图标方块，
+                 文字标签被裁掉、两个方块各自生效，看起来「不在一个区域」。 -->
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode && view !== 'expert-packs'" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
-              <t-tooltip :content="view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent')" placement="bottom">
-                <t-button variant="text" theme="default" size="small" class="header-action-btn"
-                  :data-guide="view === 'expert-packs' ? 'expert-pack-create' : 'agent-list-create'" style="--wails-draggable: no-drag" @click="handleCreate">
-                  <template #icon>
-                    <t-icon name="add" size="18px" />
-                  </template>
-                  {{ view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent') }}
-                </t-button>
-              </t-tooltip>
-              <t-tooltip v-if="authStore.hasRole('contributor') && assistantStore.pageAccess"
-                :content="view === 'expert-packs' ? $t('assistant.create.expertPackHint') : $t('assistant.create.agentHint')" placement="bottom">
-                <t-button variant="text" theme="default" size="small" class="header-action-btn"
-                  style="--wails-draggable: no-drag" @click="assistantCreateVisible = true">
-                  <template #icon>
-                    <ResourceIcon type="assistant" :size="16" />
-                  </template>
-                  {{ view === 'expert-packs' ? $t('assistant.create.expertPackAction') : $t('assistant.create.agentAction') }}
-                </t-button>
-              </t-tooltip>
+              <div class="create-group" role="group" aria-label="create">
+                <t-tooltip :content="view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent')" placement="bottom">
+                  <button type="button" class="create-group__btn create-group__btn--primary"
+                    :data-guide="view === 'expert-packs' ? 'expert-pack-create' : 'agent-list-create'"
+                    style="--wails-draggable: no-drag" @click="handleCreate">
+                    <t-icon name="add" size="16px" />
+                    <span>{{ view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent') }}</span>
+                  </button>
+                </t-tooltip>
+                <t-tooltip v-if="authStore.hasRole('contributor') && assistantStore.pageAccess"
+                  :content="view === 'expert-packs' ? $t('assistant.create.expertPackHint') : $t('assistant.create.agentHint')" placement="bottom">
+                  <button type="button" class="create-group__btn create-group__btn--assistant"
+                    style="--wails-draggable: no-drag" @click="assistantCreateVisible = true">
+                    <ResourceIcon type="assistant" :size="14" />
+                    <span>{{ view === 'expert-packs' ? $t('assistant.create.expertPackAction') : $t('assistant.create.agentAction') }}</span>
+                  </button>
+                </t-tooltip>
+              </div>
             </div>
           </div>
           <p class="header-subtitle" style="--wails-draggable: drag">
@@ -1714,43 +1713,61 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   flex-shrink: 0;
 }
 
-.header-action-btn {
-  padding: 0;
-  min-width: 28px;
-  width: 28px;
-  height: 28px;
+.create-group {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--td-bg-color-secondarycontainer);
+  align-items: stretch;
+  height: 30px;
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-sm);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
+  background: var(--td-bg-color-secondarycontainer);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--td-bg-color-container) 72%, transparent);
-  transition: background var(--app-motion-base), border-color var(--app-motion-base), color var(--app-motion-base);
+  overflow: hidden;
+
+  :deep(.t-tooltip) {
+    display: inline-flex;
+    height: 100%;
+  }
+}
+
+.create-group__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-md);
+  font-family: var(--app-font-family);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--app-motion-base), color var(--app-motion-base);
+
+  .t-icon,
+  :deep(.resource-icon) {
+    color: currentColor;
+    flex-shrink: 0;
+  }
 
   &:hover {
-    background: var(--td-bg-color-secondarycontainer);
-    border-color: var(--td-component-stroke);
+    background: var(--td-bg-color-container-hover);
     color: var(--td-text-color-primary);
   }
 
-  :deep(.t-button__icon) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
+  &--primary {
+    padding-left: 9px;
+    color: var(--td-brand-color);
+    font-weight: 500;
+
+    &:hover {
+      color: var(--td-brand-color-active);
+    }
   }
 
-  :deep(.t-icon),
-  :deep(.btn-icon-wrapper),
-  :deep(.resource-icon) {
-    color: var(--td-brand-color);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
+  &--assistant {
+    border-left: 1px solid var(--td-component-stroke);
   }
 }
 
