@@ -8818,6 +8818,10 @@ export default {
     noSessions: '대화가 없습니다'
   },
   project: {
+    selectAction: '프로젝트 선택',
+    switchAction: '프로젝트 전환',
+    newAction: '새 프로젝트',
+    goTemporary: '임시 대화로 전환',
     title: '프로젝트',
     create: '새 프로젝트',
     pageSubtitle: '각 프로젝트는 로컬 폴더와 연결되며, 프로젝트의 대화는 해당 폴더에서 진행됩니다.',

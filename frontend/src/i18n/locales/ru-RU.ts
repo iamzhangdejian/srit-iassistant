@@ -8818,6 +8818,10 @@ export default {
     noSessions: 'Пока нет диалогов'
   },
   project: {
+    selectAction: 'Выбрать проект',
+    switchAction: 'Сменить проект',
+    newAction: 'Новый проект',
+    goTemporary: 'Переключить на временный чат',
     title: 'Проекты',
     create: 'Новый проект',
     pageSubtitle: 'Каждый проект связан с локальной папкой; диалоги проекта работают внутри неё.',

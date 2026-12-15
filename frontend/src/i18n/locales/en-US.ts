@@ -611,6 +611,10 @@ export default {
     nameDescending: 'Z–A'
   },
   project: {
+    selectAction: 'Select a project',
+    switchAction: 'Switch project',
+    newAction: 'New project',
+    goTemporary: 'Switch to a temporary chat',
     title: 'Projects',
     create: 'New project',
     pageSubtitle: 'Each project is linked to a local folder; conversations in it work inside that folder.',

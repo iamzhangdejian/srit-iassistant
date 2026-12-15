@@ -8818,6 +8818,10 @@ export default {
     noSessions: '暫無對話'
   },
   project: {
+    selectAction: '選擇專案',
+    switchAction: '切換專案',
+    newAction: '新建專案',
+    goTemporary: '改為臨時對話',
     title: '專案',
     create: '新增專案',
     pageSubtitle: '每個專案關聯一個本機目錄，專案的會話都在這個目錄裡進行。',

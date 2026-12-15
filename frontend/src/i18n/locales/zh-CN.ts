@@ -8818,6 +8818,10 @@ export default {
     noSessions: '暂无对话'
   },
   project: {
+    selectAction: '选择项目',
+    switchAction: '换项目',
+    newAction: '新建项目',
+    goTemporary: '改为临时对话',
     title: '项目',
     create: '新建项目',
     pageSubtitle: '每个项目关联一个本地目录，项目的会话都在这个目录里进行。',

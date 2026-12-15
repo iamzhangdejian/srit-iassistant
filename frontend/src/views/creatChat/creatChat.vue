@@ -75,17 +75,17 @@
                             @click="onProjectMenuClick">
                             <button type="button" class="project-scope__btn" :disabled="!projectStore.projects.length">
                                 <t-icon name="swap" size="14px" />
-                                <span>{{ activeProject ? t('project.switchProject') : t('project.selectProject') }}</span>
+                                <span>{{ activeProject ? t('project.switchAction') : t('project.selectAction') }}</span>
                             </button>
                         </t-dropdown>
                         <button type="button" class="project-scope__btn" :disabled="creatingProject"
                             @click="createProjectFromBar">
                             <t-icon name="add" size="14px" />
-                            <span>{{ t('project.newProject') }}</span>
+                            <span>{{ t('project.newAction') }}</span>
                         </button>
                         <button v-if="activeProject" type="button" class="project-scope__btn is-subtle"
                             @click="skipProject">
-                            {{ t('project.useTemporary') }}
+                            {{ t('project.goTemporary') }}
                         </button>
                         <span v-else class="project-scope__badge">{{ t('project.temporaryBadge') }}</span>
                     </div>
@@ -372,7 +372,7 @@ const projectMenuOptions = computed(() => {
         })),
         { content: '-', divider: true, value: 'divider' },
         {
-            content: `🏷 ${t('project.useTemporary')}`,
+            content: `🏷 ${t('project.goTemporary')}`,
             value: TEMPORARY_MENU_KEY,
             theme: activeProject.value ? ('default' as const) : ('primary' as const),
         },

@@ -8818,6 +8818,10 @@ export default {
     noSessions: '会話はまだありません'
   },
   project: {
+    selectAction: 'プロジェクトを選択',
+    switchAction: 'プロジェクトを切り替え',
+    newAction: '新規プロジェクト',
+    goTemporary: '一時チャットに切り替え',
     title: 'プロジェクト',
     create: '新しいプロジェクト',
     pageSubtitle: '各プロジェクトはローカルフォルダに紐づき、その中の会話はフォルダ内で行われます。',
