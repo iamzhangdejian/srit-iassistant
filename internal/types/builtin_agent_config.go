@@ -263,6 +263,20 @@ func buildAgentFromEntry(id string, tenantID uint64, locale string) *CustomAgent
 		TenantID:    tenantID,
 		Config:      entry.Config, // value copy
 	}
+	// 名称和描述已按 locale 取好，正文同样要按 locale 重解析：entry.Config 里
+	// 那份是启动时固化的快照，语种与当前请求无关。放在这里而不是只放在
+	// ApplyBuiltinAgentLocalization，是因为 DB 无记录时 GetAgentByID 直接返回
+	// 本函数的产物，根本不经过那个覆盖函数——内置智能体恰恰多数走这条路。
+	if id := agent.Config.SystemPromptID; id != "" {
+		if content := resolveBuiltinPromptContent(id, locale); content != "" {
+			agent.Config.SystemPrompt = content
+		}
+	}
+	if id := agent.Config.ContextTemplateID; id != "" {
+		if content := resolveBuiltinPromptContent(id, locale); content != "" {
+			agent.Config.ContextTemplate = content
+		}
+	}
 	agent.EnsureDefaults()
 	return agent
 }

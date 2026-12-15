@@ -77,3 +77,46 @@ func TestApplyBuiltinAgentLocalizationKeepsSnapshotWhenLocaleMissing(t *testing.
 		t.Errorf("SystemPrompt = %q, want 保留快照", agent.Config.SystemPrompt)
 	}
 }
+
+// DB 里没有记录时，GetAgentByID 直接返回 buildAgentFromEntry 的产物，
+// 不经过 ApplyBuiltinAgentLocalization。内置智能体多数正是这种情况（表为空），
+// 所以这条路径必须自己完成正文覆盖。
+func TestBuildAgentFromEntryOverlaysReferencedPrompt(t *testing.T) {
+	restore := OverrideBuiltinAgentEntriesForTest(map[string]*BuiltinAgentEntry{
+		"agent-registry-only": {
+			ID:        "agent-registry-only",
+			IsBuiltin: true,
+			I18n:      map[string]BuiltinAgentI18n{"zh-CN": {Name: "注册表智能体"}},
+			Config:    CustomAgentConfig{SystemPromptID: "tpl", SystemPrompt: ""},
+		},
+	})
+	defer restore()
+	defer SetBuiltinAgentPromptLocalizer(nil)
+
+	// 模拟启动时的英文快照
+	SetBuiltinAgentPromptLocalizer(func(id, locale string) string {
+		if id != "tpl" {
+			return ""
+		}
+		if locale == "zh-CN" {
+			return "中文正文"
+		}
+		return "English body"
+	})
+
+	zh := buildAgentFromEntry("agent-registry-only", 1, "zh-CN")
+	if zh == nil {
+		t.Fatal("buildAgentFromEntry returned nil")
+	}
+	if zh.Config.SystemPrompt != "中文正文" {
+		t.Errorf("zh SystemPrompt = %q, want 中文正文", zh.Config.SystemPrompt)
+	}
+	if zh.Name != "注册表智能体" {
+		t.Errorf("zh Name = %q", zh.Name)
+	}
+
+	en := buildAgentFromEntry("agent-registry-only", 1, "en-US")
+	if en.Config.SystemPrompt != "English body" {
+		t.Errorf("en SystemPrompt = %q, want English body", en.Config.SystemPrompt)
+	}
+}
