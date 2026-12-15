@@ -104,11 +104,15 @@
       </div>
     </t-loading>
 
-    <ExpertPackEditorModal
+    <!-- 与「新建智能体」共用同一个编辑器：专家包只是它的一个身份。
+         之前这里是复制出来的 ExpertPackEditorModal，两次缺陷（漏传 :visible、
+         navGroups 用了 title）都源于这份复制。 -->
+    <AgentEditorModal
       v-model:visible="editorVisible"
-      :pack="editingPack"
-      :tools="toolOptions"
-      @saved="loadPacks"
+      :mode="editingPack ? 'edit' : 'create'"
+      :expert-pack="editingPack"
+      :initial-section="'basic'"
+      @success="loadPacks"
     />
 
   </div>
@@ -119,7 +123,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
-import ExpertPackEditorModal from './ExpertPackEditorModal.vue'
+import AgentEditorModal from './AgentEditorModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import {
@@ -127,7 +131,6 @@ import {
   listExpertPacksAdmin,
   type ExpertPackAdmin,
 } from '@/api/expertPack'
-import { getAgentTools } from '@/api/agent'
 
 const props = withDefaults(defineProps<{ sort?: string }>(), { sort: 'updated' })
 
@@ -143,7 +146,6 @@ const editingPack = ref<ExpertPackAdmin | null>(null)
 const restoring = ref(false)
 const openMoreId = ref<string | null>(null)
 
-const toolOptions = ref<Array<{ name: string; label?: string; description?: string; group?: string; danger?: boolean }>>([])
 
 /**
  * 与 AgentList 的排序控件共用一套取值：updated / name / created。
@@ -183,22 +185,6 @@ async function loadPacks() {
   }
 }
 
-async function loadTools() {
-  try {
-    const res = await getAgentTools()
-    const catalog = (res as any)?.data
-    toolOptions.value = (catalog?.tools || []).map((tool: any) => ({
-      name: tool.name,
-      label: tool.label || tool.name,
-      description: tool.description,
-      group: tool.group || 'base',
-      danger: !!tool.danger,
-    }))
-  } catch {
-    // 工具目录拿不到时不阻塞编辑：已选中的工具仍会随 allowed_tools 原样保存。
-    toolOptions.value = []
-  }
-}
 
 function openCreate() {
   editingPack.value = null
@@ -255,7 +241,6 @@ async function resetPack(pack: ExpertPackAdmin) {
 
 onMounted(() => {
   loadPacks()
-  loadTools()
 })
 
 defineExpose({ openCreate })
