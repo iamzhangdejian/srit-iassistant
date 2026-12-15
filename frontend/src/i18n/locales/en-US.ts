@@ -653,6 +653,10 @@ export default {
     newSession: 'New session'
   },
   menu: {
+    newProject: 'New project',
+    switchProject: 'Switch project',
+    selectProject: 'Select a project',
+    useTemporary: 'Switch to a temporary chat',
     sessionInProgress: 'Conversation in progress',
     sessionUnread: 'New reply',
     knowledgeBase: 'Knowledge Base',
@@ -1014,7 +1018,13 @@ export default {
     shared: 'External',
     sharedTooltip: 'Accessed from an external workspace via a shared space'
   },
+  knowledge: {
+    untitledDocument: 'Untitled document'
+  },
   knowledgeBase: {
+    batchDownloading: 'Preparing download…',
+    selectKnowledgeBase: 'Please select a target knowledge base',
+    tagDeleteDesc: 'Delete tag "{name}"? All FAQ entries with this tag will be deleted too',
     tagAddAction: 'Add tags',
     documentCount: '{count} document | {count} documents',
     filters: 'Filters',
@@ -1075,6 +1085,7 @@ export default {
     tagUpdateSuccess: 'Tag updated successfully',
     tagEditDialogHeading: 'Edit tags',
     folderTree: {
+      collapseFolder: 'Collapse this folder',
       totalDocuments: '{count} documents total',
       countHint: '{direct} documents in this folder; {total} including subfolders',
       filteredCount: '{count} matching documents',
@@ -1826,6 +1837,9 @@ export default {
     }
   },
   settings: {
+    parser: {
+      checking: 'Checking…'
+    },
     modelManagement: 'Model Management',
     webSearchConfig: 'Web Search',
     autoCheckUpdate: 'Auto Download Updates',
@@ -3372,6 +3386,7 @@ export default {
     back: 'Back'
   },
   file: {
+    downloadFailed: 'Download failed, please try again later',
     upload: 'Upload File'
   },
   manualEditor: {
@@ -3493,6 +3508,16 @@ export default {
     }
   },
   input: {
+    fileUpload: {
+      label: 'Upload file',
+      tooltip: 'Attach documents as references for this conversation',
+      tooLarge: 'File exceeds the size limit',
+      tooMany: 'You can upload up to {count} files at a time'
+    },
+    imageUpload: {
+      label: 'Upload image',
+      tooltip: 'Upload an image and the model will read it'
+    },
     mergeMenu: {
       model: 'Model'
     },
@@ -3509,6 +3534,7 @@ export default {
     agentNotReadyDetail: 'Agent "{agentName}" is not ready. Please configure: {reasons}',
     sharedAgentNotReadyDetail: 'Shared agent "{agentName}" is not ready (missing: {reasons}). Ask the sharing organization admin to finish setup.',
     webSearch: {
+      label: 'Web search',
       toggleOn: 'Enable Web Search',
       toggleOff: 'Disable Web Search',
       notConfigured: 'Web search engine not configured'
@@ -4678,6 +4704,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: 'This answer has no content yet, so it cannot be copied or added to a knowledge base',
+    editorOpened: 'Knowledge editor opened; keep editing and save when ready',
+    imageReadFailed: 'Failed to read the image, please choose again',
     expertPack: {
       manage: 'Manage role experts',
         answeringAs: 'Answering as {name}',
@@ -5588,6 +5617,13 @@ export default {
     }
   },
   error: {
+    requestTimeout: 'Request timed out, please try again later',
+    tenant: {
+      listApiKeysFailed: 'Failed to load API keys',
+      createApiKeyFailed: 'Failed to create API key',
+      deleteApiKeyFailed: 'Failed to delete API key',
+      createFailed: 'Failed to create workspace'
+    },
     networkError: 'Network error, please check your connection',
     invalidCredentials: 'Invalid username or password',
     tokenRefreshFailed: 'Token refresh failed',
@@ -8346,6 +8382,7 @@ export default {
     daysAgo: '{days} days ago'
   },
   datasource: {
+    resumeFailed: 'Failed to resume syncing, please try again later',
     title: 'Data Sources',
     description: 'Configure external data sources to sync content into this knowledge base',
     add: 'Add Data Source',
@@ -9295,6 +9332,7 @@ export default {
     }
   },
   platformApiKeys: {
+    emptyTitle: 'No platform API keys yet',
     title: 'Platform API Keys',
     description: 'Create platform credentials for cross-workspace automation. Use X-Tenant-ID for workspace APIs.',
     securityNotice: 'Platform API keys can target any workspace. Grant only required capabilities; plaintext is shown once.',

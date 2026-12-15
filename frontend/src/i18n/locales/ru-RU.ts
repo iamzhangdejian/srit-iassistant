@@ -178,13 +178,14 @@ export default {
     }
   },
   platformApiKeys: {
+    emptyTitle: 'Ключей платформы API пока нет',
     title: 'Платформенные API-ключи',
     description: 'Учетные данные для автоматизации между рабочими пространствами. Для API пространства используйте X-Tenant-ID.',
     securityNotice: 'Платформенный ключ может выбрать любое пространство. Выдавайте только необходимые права; секрет показывается один раз.',
     create: 'Создать платформенный API-ключ',
     createDescription: 'Ключ не привязан к пространству, но каждая операция ограничена правами.',
     loading: 'Загрузка…',
-    emptyTitle: 'Пакетов специалистов пока нет',
+    emptyTitle: 'Ключей платформы API пока нет',
     empty: 'Платформенных ключей нет',
     name: 'Название',
     namePlaceholder: 'Например: центральная автоматизация',
@@ -838,6 +839,7 @@ export default {
     }
   },
   datasource: {
+    resumeFailed: 'Не удалось возобновить синхронизацию, повторите позже',
     title: 'Источники данных',
     description: 'Настройте внешние источники данных для автоматической синхронизации контента',
     add: 'Добавить источник',
@@ -3896,6 +3898,13 @@ export default {
     }
   },
   error: {
+    requestTimeout: 'Время ожидания истекло, повторите позже',
+    tenant: {
+      listApiKeysFailed: 'Не удалось получить список API-ключей',
+      createApiKeyFailed: 'Не удалось создать API-ключ',
+      deleteApiKeyFailed: 'Не удалось удалить API-ключ',
+      createFailed: 'Не удалось создать рабочее пространство'
+    },
     networkError: 'Ошибка сети, проверьте подключение',
     invalidCredentials: 'Неверное имя пользователя или пароль',
     tokenRefreshFailed: 'Не удалось обновить токен',
@@ -4572,6 +4581,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: 'В ответе ещё нет содержимого, поэтому его нельзя скопировать или добавить в базу знаний',
+    editorOpened: 'Редактор знаний открыт. Отредактируйте и сохраните',
+    imageReadFailed: 'Не удалось прочитать изображение, выберите другое',
     expertPack: {
       manage: 'Управление ролевыми экспертами',
         answeringAs: 'Отвечает: {name}',
@@ -5953,6 +5965,16 @@ export default {
     }
   },
   input: {
+    fileUpload: {
+      label: 'Загрузить файл',
+      tooltip: 'Прикрепите документы как материал для этого диалога',
+      tooLarge: 'Файл превышает допустимый размер',
+      tooMany: 'За один раз можно загрузить не более {count} файлов'
+    },
+    imageUpload: {
+      label: 'Загрузить изображение',
+      tooltip: 'Загрузите изображение, и модель распознает его содержимое'
+    },
     addModel: 'Добавить модель',
     placeholder: 'Задайте вопрос или опишите задачу…',
     agentMode: 'Умный анализ',
@@ -6022,6 +6044,7 @@ export default {
       stopFailed: 'Не удалось остановить. Попробуйте ещё раз.'
     },
     webSearch: {
+      label: 'Веб-поиск',
       toggleOn: 'Включить веб-поиск',
       toggleOff: 'Выключить веб-поиск',
       notConfigured: 'Веб-поиск не настроен'
@@ -6149,6 +6172,7 @@ export default {
     }
   },
   file: {
+    downloadFailed: 'Не удалось скачать файл, повторите позже',
     upload: 'Загрузить файл'
   },
   mentionDetail: {
@@ -6828,6 +6852,9 @@ export default {
     }
   },
   settings: {
+    parser: {
+      checking: 'Проверка…'
+    },
     modelManagement: 'Управление моделями',
     webSearchConfig: 'Сетевой поиск',
     autoCheckUpdate: 'Автоматическая загрузка обновлений',
@@ -7698,6 +7725,7 @@ export default {
     }
   },
   agent: {
+    viewAgents: 'Показать агентов',
     taskLabel: 'Задача:',
     think: 'Размышление',
     copy: 'Копировать',
@@ -8149,7 +8177,13 @@ export default {
       description: 'Подходит для PDF с веб-печати, сканов и документов с большим числом изображений. Каждая страница будет отрендерена в изображение и обработана через OCR/VLM. Может увеличить время обработки и расходы на модели.'
     }
   },
+  knowledge: {
+    untitledDocument: 'Документ без названия'
+  },
   knowledgeBase: {
+    batchDownloading: 'Подготовка загрузки…',
+    selectKnowledgeBase: 'Выберите целевую базу знаний',
+    tagDeleteDesc: 'Удалить тег «{name}»? Все вопросы и ответы с этим тегом тоже будут удалены',
     tagAddAction: 'Добавить теги',
     documentCount: 'Документов: {count}',
     filters: 'Фильтры',
@@ -8435,6 +8469,7 @@ export default {
       duplicate: 'Такая папка уже существует'
     },
     folderTree: {
+      collapseFolder: 'Свернуть эту папку',
       totalDocuments: 'Всего документов: {count}',
       countHint: 'В этой папке: {direct}, с подпапками: {total}',
       filteredCount: 'Найдено документов: {count}',
@@ -8840,6 +8875,10 @@ export default {
     resetRecall: 'Сбросить по умолчанию'
   },
   menu: {
+    newProject: 'Новый проект',
+    switchProject: 'Сменить проект',
+    selectProject: 'Выбрать проект',
+    useTemporary: 'Перейти на временный чат',
     sessionInProgress: 'Диалог выполняется',
     sessionUnread: 'Новый ответ',
     knowledgeBase: 'База знаний',

@@ -178,13 +178,14 @@ export default {
     }
   },
   platformApiKeys: {
+    emptyTitle: 'プラットフォーム API キーはまだありません',
     title: 'プラットフォームAPIキー',
     description: 'ワークスペース横断の自動化のためのプラットフォーム認証情報を作成します。ワークスペースAPIを呼び出す際は、X-Tenant-IDで対象のワークスペースを指定します。',
     securityNotice: 'プラットフォームAPIキーは任意のワークスペースを対象にできます。必要な権限のみを付与してください。平文は一度だけ表示されます。',
     create: 'プラットフォームAPIキーを作成',
     createDescription: 'プラットフォームキーは特定のワークスペースに紐づきませんが、すべての操作は付与された権限の範囲に制限されます。',
     loading: '読み込み中…',
-    emptyTitle: '職種パックはまだありません',
+    emptyTitle: 'プラットフォーム API キーはまだありません',
     empty: 'プラットフォームAPIキーがありません',
     name: '名前',
     namePlaceholder: '例: 統合運用の自動化',
@@ -838,6 +839,7 @@ export default {
     }
   },
   datasource: {
+    resumeFailed: '同期の再開に失敗しました。しばらくしてから再試行してください',
     title: 'データソース',
     description: 'このナレッジベースにコンテンツを同期する外部データソースを設定します',
     add: 'データソースを追加',
@@ -3896,6 +3898,13 @@ export default {
     }
   },
   error: {
+    requestTimeout: 'リクエストがタイムアウトしました。しばらくしてから再試行してください',
+    tenant: {
+      listApiKeysFailed: 'API キーの取得に失敗しました',
+      createApiKeyFailed: 'API キーの作成に失敗しました',
+      deleteApiKeyFailed: 'API キーの削除に失敗しました',
+      createFailed: 'ワークスペースの作成に失敗しました'
+    },
     networkError: 'ネットワークエラーです。接続を確認してください',
     invalidCredentials: 'ユーザ名またはパスワードが正しくありません',
     tokenRefreshFailed: 'トークンの更新に失敗しました',
@@ -4572,6 +4581,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: 'この回答はまだ内容がないため、コピーやナレッジベースへの追加ができません',
+    editorOpened: 'ナレッジエディタを開きました。続けて編集し保存してください',
+    imageReadFailed: '画像の読み込みに失敗しました。選び直してください',
     expertPack: {
       manage: '役割エキスパートを管理',
         answeringAs: '「{name}」として回答中',
@@ -5953,6 +5965,16 @@ export default {
     }
   },
   input: {
+    fileUpload: {
+      label: 'ファイルをアップロード',
+      tooltip: 'この会話の参考として文書を添付します',
+      tooLarge: 'ファイルがサイズ上限を超えています',
+      tooMany: '一度にアップロードできるのは {count} 件までです'
+    },
+    imageUpload: {
+      label: '画像をアップロード',
+      tooltip: '画像をアップロードすると、モデルが内容を認識します'
+    },
     addModel: 'モデルを追加',
     placeholder: '質問や依頼内容を入力…',
     agentMode: 'スマート推論',
@@ -6022,6 +6044,7 @@ export default {
       stopFailed: '停止に失敗しました。再試行してください。'
     },
     webSearch: {
+      label: 'ウェブ検索',
       toggleOn: 'Web検索を有効化',
       toggleOff: 'Web検索を無効化',
       notConfigured: 'Web検索エンジンが未設定です'
@@ -6149,6 +6172,7 @@ export default {
     }
   },
   file: {
+    downloadFailed: 'ファイルのダウンロードに失敗しました。しばらくしてから再試行してください',
     upload: 'ファイルをアップロード'
   },
   mentionDetail: {
@@ -6828,6 +6852,9 @@ export default {
     }
   },
   settings: {
+    parser: {
+      checking: '確認中…'
+    },
     modelManagement: 'モデル管理',
     webSearchConfig: 'Web検索',
     autoCheckUpdate: '更新の自動ダウンロード',
@@ -7698,6 +7725,7 @@ export default {
     }
   },
   agent: {
+    viewAgents: 'エージェントを表示',
     taskLabel: 'タスク:',
     think: '思考中',
     copy: 'コピー',
@@ -8149,7 +8177,13 @@ export default {
       description: 'Web印刷、スキャン、画像が多いPDFに有効です。全ページを画像としてレンダリングし、OCR／VLMで処理します。処理時間とモデル費用が増える場合があります。'
     }
   },
+  knowledge: {
+    untitledDocument: '無題の文書'
+  },
   knowledgeBase: {
+    batchDownloading: 'ダウンロードを準備中…',
+    selectKnowledgeBase: '対象のナレッジベースを選択してください',
+    tagDeleteDesc: 'タグ「{name}」を削除しますか？このタグの Q&A もすべて削除されます',
     tagAddAction: 'タグを追加',
     documentCount: '{count} 件のドキュメント',
     filters: '絞り込み',
@@ -8435,6 +8469,7 @@ export default {
       duplicate: 'そのフォルダは既に存在します'
     },
     folderTree: {
+      collapseFolder: 'このフォルダーを折りたたむ',
       totalDocuments: '全 {count} 件',
       countHint: 'このフォルダ内 {direct} 件、サブフォルダを含めて {total} 件',
       filteredCount: '{count} 件一致',
@@ -8840,6 +8875,10 @@ export default {
     resetRecall: '既定に戻す'
   },
   menu: {
+    newProject: '新規プロジェクト',
+    switchProject: 'プロジェクトを切り替え',
+    selectProject: 'プロジェクトを選択',
+    useTemporary: '一時チャットに切り替え',
     sessionInProgress: '会話中',
     sessionUnread: '新しい回答',
     knowledgeBase: 'ナレッジベース',

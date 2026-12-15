@@ -184,7 +184,7 @@ export default {
     create: '创建平台 API Key',
     createDescription: '平台 Key 不绑定空间，所有操作仍受能力范围限制。',
     loading: '正在加载…',
-    emptyTitle: '还没有岗位专家包',
+    emptyTitle: '还没有平台 API Key',
     empty: '暂无平台 API Key',
     name: '名称',
     namePlaceholder: '例如：集中运维自动化',
@@ -838,6 +838,7 @@ export default {
     }
   },
   datasource: {
+    resumeFailed: '恢复同步失败，请稍后重试',
     title: '数据源管理',
     description: '配置外部数据源，自动同步内容到知识库',
     add: '添加数据源',
@@ -3896,6 +3897,7 @@ export default {
   },
   error: {
     networkError: '网络错误，请检查您的网络连接',
+    requestTimeout: '请求超时，请稍后重试',
     invalidCredentials: '用户名或密码错误',
     tokenRefreshFailed: 'Token刷新失败',
     pleaseRelogin: '请重新登录',
@@ -3915,6 +3917,10 @@ export default {
       getApiPrincipalConfigFailed: '获取 API 用户身份配置失败',
       updateApiPrincipalConfigFailed: '更新 API 用户身份配置失败',
       createApiPrincipalTestTokenFailed: '生成 API 测试 Token 失败',
+      listApiKeysFailed: '获取 API Key 列表失败',
+      createApiKeyFailed: '创建 API Key 失败',
+      deleteApiKeyFailed: '删除 API Key 失败',
+      createFailed: '创建空间失败',
       updateFailed: '更新空间信息失败',
       deleteFailed: '删除空间失败'
     },
@@ -4571,6 +4577,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: '当前回答还没有内容，无法复制或加入知识库',
+    editorOpened: '已打开知识库编辑器，可继续编辑后保存',
+    imageReadFailed: '图片读取失败，请重新选择',
     expertPack: {
       manage: '管理岗位专家',
         answeringAs: '以「{name}」身份回答',
@@ -6021,9 +6030,20 @@ export default {
       stopFailed: '停止失败，请重试'
     },
     webSearch: {
+      label: '网络搜索',
       toggleOn: '开启网络搜索',
       toggleOff: '关闭网络搜索',
       notConfigured: '未配置网络搜索引擎'
+    },
+    fileUpload: {
+      label: '上传文件',
+      tooltip: '上传文档作为本次对话的参考',
+      tooLarge: '文件超过大小上限',
+      tooMany: '一次最多上传 {count} 个文件'
+    },
+    imageUpload: {
+      label: '上传图片',
+      tooltip: '上传图片，模型会识别图片内容'
     },
     mergeMenu: {
       model: '模型'
@@ -6148,6 +6168,7 @@ export default {
     }
   },
   file: {
+    downloadFailed: '文件下载失败，请稍后重试',
     upload: '上传文件'
   },
   mentionDetail: {
@@ -7051,6 +7072,7 @@ export default {
       deleteFailed: '删除失败'
     },
     parser: {
+      checking: '检测中…',
       title: '解析引擎',
       description: '文档解析引擎状态及配置。此处设置优先于服务端环境变量，留空则使用环境变量默认值。',
       supportedFileTypes: '支持文件类型',
@@ -8149,7 +8171,11 @@ export default {
       description: '适用于网页打印、扫描件、图片型 PDF。开启后会逐页 OCR，解析更完整但耗时和模型调用更多。'
     }
   },
+  knowledge: {
+    untitledDocument: '未命名文档',
+  },
   knowledgeBase: {
+    selectKnowledgeBase: '请选择目标知识库',
     tagAddAction: '添加标签',
     documentCount: '{count} 个文档',
     filters: '筛选',
@@ -8182,6 +8208,7 @@ export default {
     tagNameRequired: '请先输入标签名称',
     tagCreateSuccess: '已创建标签',
     tagEditSuccess: '标签已更新',
+    tagDeleteDesc: '确定删除标签"{name}"？该标签下的所有问答将被一并删除',
     tagDeleteDescDoc: '确定删除标签"{name}"？该标签下的所有文档将被一并删除',
     tagDeleteSuccess: '标签已删除',
     tagEditAction: '重命名',
@@ -8347,6 +8374,7 @@ export default {
     batchDelete: '批量删除',
     batchDownload: '批量下载',
     batchDownloadHint: '下载所选文件为 ZIP，每批最多 200 项、原始文件合计 512 MiB。全选仅包含已加载的文档；没有原始文件的网页条目会自动跳过。ZIP 会保留知识库文件夹。',
+    batchDownloading: '准备下载…',
     batchDownloadStarted: '已开始保存 ZIP，解压后即可按文件夹批量上传文件',
     batchDownloadFailed: '批量下载失败，请稍后重试',
     batchDownloadSkipped: '已跳过 {count} 个没有原始文件的文档',
@@ -8452,6 +8480,7 @@ export default {
       collapse: '收起目录',
       expand: '展开目录',
       expandFolder: '展开该文件夹',
+      collapseFolder: '收起该文件夹',
       rename: '重命名',
       renamePlaceholder: '输入文件夹名称',
       renameSuccess: '文件夹已重命名',

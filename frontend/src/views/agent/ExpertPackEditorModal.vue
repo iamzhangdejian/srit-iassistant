@@ -21,7 +21,7 @@
       <div v-show="currentSection === 'basic'" class="section">
         <div class="section-header">
           <div class="section-header-title">
-            <h2>{{ $t('agentEditor.sections.basic') }}</h2>
+            <h2>{{ $t('agent.editor.basicInfo') }}</h2>
           </div>
           <p class="section-description">{{ $t('settings.expertPacks.desc.basic') }}</p>
         </div>
@@ -383,9 +383,9 @@ const navGroups = computed<SettingsModalNavGroup[]>(() => {
   const groups: SettingsModalNavGroup[] = [
     {
       key: 'content',
-      title: t('agentEditor.navGroups.content'),
+      title: t('agentEditor.navGroups.basic'),
       items: [
-        { key: 'basic', label: t('agentEditor.sections.basic'), icon: 'info-circle' },
+        { key: 'basic', label: t('agent.editor.basicInfo'), icon: 'info-circle' },
         { key: 'prompts', label: t('settings.expertPacks.fieldPrompt'), icon: 'file-paste' },
       ],
     },
@@ -393,7 +393,7 @@ const navGroups = computed<SettingsModalNavGroup[]>(() => {
       key: 'capability',
       title: t('agentEditor.navGroups.capability'),
       items: [
-        { key: 'knowledge', label: t('agentEditor.sections.knowledge'), icon: 'folder' },
+        { key: 'knowledge', label: t('agent.editor.knowledgeConfig'), icon: 'folder' },
         { key: 'tools', label: t('settings.expertPacks.fieldTools'), icon: 'tools' },
       ],
     },

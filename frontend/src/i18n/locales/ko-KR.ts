@@ -178,13 +178,14 @@ export default {
     }
   },
   platformApiKeys: {
+    emptyTitle: '아직 플랫폼 API 키가 없습니다',
     title: '플랫폼 API 키',
     description: '워크스페이스 간 자동화를 위한 플랫폼 자격 증명입니다. 워크스페이스 API에는 X-Tenant-ID를 사용하세요.',
     securityNotice: '플랫폼 API 키는 모든 워크스페이스를 선택할 수 있습니다. 필요한 권한만 부여하고, 한 번 표시되는 키를 안전하게 보관하세요.',
     create: '플랫폼 API 키 만들기',
     createDescription: '플랫폼 키는 워크스페이스에 고정되지 않지만 모든 작업은 권한으로 제한됩니다.',
     loading: '불러오는 중…',
-    emptyTitle: '아직 직무 전문가 팩이 없습니다',
+    emptyTitle: '아직 플랫폼 API 키가 없습니다',
     empty: '플랫폼 API 키가 없습니다',
     name: '이름',
     namePlaceholder: '예: 중앙 운영 자동화',
@@ -838,6 +839,7 @@ export default {
     }
   },
   datasource: {
+    resumeFailed: '동기화 재개에 실패했습니다. 나중에 다시 시도하세요',
     title: '데이터 소스 관리',
     description: '외부 데이터 소스를 구성하여 콘텐츠를 지식베이스에 자동 동기화',
     add: '데이터 소스 추가',
@@ -3896,6 +3898,13 @@ export default {
     }
   },
   error: {
+    requestTimeout: '요청 시간이 초과되었습니다. 나중에 다시 시도하세요',
+    tenant: {
+      listApiKeysFailed: 'API 키 목록을 불러오지 못했습니다',
+      createApiKeyFailed: 'API 키 생성에 실패했습니다',
+      deleteApiKeyFailed: 'API 키 삭제에 실패했습니다',
+      createFailed: '워크스페이스 생성에 실패했습니다'
+    },
     networkError: '네트워크 오류, 연결을 확인해 주세요',
     invalidCredentials: '사용자 이름 또는 비밀번호가 올바르지 않습니다',
     tokenRefreshFailed: '토큰 갱신 실패',
@@ -4572,6 +4581,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: '이 답변에는 아직 내용이 없어 복사하거나 지식베이스에 추가할 수 없습니다',
+    editorOpened: '지식 편집기를 열었습니다. 계속 편집한 뒤 저장하세요',
+    imageReadFailed: '이미지를 읽지 못했습니다. 다시 선택하세요',
     expertPack: {
       manage: '직무 전문가 관리',
         answeringAs: '{name}(으)로 답변 중',
@@ -5953,6 +5965,16 @@ export default {
     }
   },
   input: {
+    fileUpload: {
+      label: '파일 업로드',
+      tooltip: '이 대화의 참고 자료로 문서를 첨부합니다',
+      tooLarge: '파일이 크기 제한을 초과했습니다',
+      tooMany: '한 번에 최대 {count}개까지 업로드할 수 있습니다'
+    },
+    imageUpload: {
+      label: '이미지 업로드',
+      tooltip: '이미지를 업로드하면 모델이 내용을 인식합니다'
+    },
     addModel: '모델 추가',
     placeholder: '질문이나 작업 내용을 입력하세요…',
     agentMode: 'Agent 모드',
@@ -6022,6 +6044,7 @@ export default {
       stopFailed: '중지 실패, 다시 시도해주세요'
     },
     webSearch: {
+      label: '웹 검색',
       toggleOn: '웹 검색 켜기',
       toggleOff: '웹 검색 끄기',
       notConfigured: '웹 검색 엔진이 구성되지 않았습니다'
@@ -6149,6 +6172,7 @@ export default {
     }
   },
   file: {
+    downloadFailed: '파일 다운로드에 실패했습니다. 나중에 다시 시도하세요',
     upload: '파일 업로드'
   },
   mentionDetail: {
@@ -6828,6 +6852,9 @@ export default {
     }
   },
   settings: {
+    parser: {
+      checking: '확인 중…'
+    },
     modelManagement: '모델 관리',
     webSearchConfig: '웹 검색',
     autoCheckUpdate: '업데이트 자동 다운로드',
@@ -7698,6 +7725,7 @@ export default {
     }
   },
   agent: {
+    viewAgents: '에이전트 보기',
     taskLabel: '작업:',
     think: '사고',
     copy: '복사',
@@ -8149,7 +8177,13 @@ export default {
       description: '웹 인쇄, 스캔본, 이미지 위주 PDF에 적합합니다. 모든 페이지를 이미지로 렌더링한 뒤 OCR/VLM으로 처리합니다. 처리 시간과 모델 호출 비용이 늘어날 수 있습니다.'
     }
   },
+  knowledge: {
+    untitledDocument: '제목 없는 문서'
+  },
   knowledgeBase: {
+    batchDownloading: '다운로드 준비 중…',
+    selectKnowledgeBase: '대상 지식베이스를 선택하세요',
+    tagDeleteDesc: '태그 "{name}"을(를) 삭제할까요? 이 태그의 Q&A도 함께 삭제됩니다',
     tagAddAction: '태그 추가',
     documentCount: '문서 {count}개',
     filters: '필터',
@@ -8435,6 +8469,7 @@ export default {
       duplicate: '이미 존재하는 폴더입니다'
     },
     folderTree: {
+      collapseFolder: '이 폴더 접기',
       totalDocuments: '전체 문서 {count}개',
       countHint: '현재 폴더 문서 {direct}개, 하위 폴더 포함 {total}개',
       filteredCount: '일치하는 문서 {count}개',
@@ -8840,6 +8875,10 @@ export default {
     resetRecall: '기본값 복원'
   },
   menu: {
+    newProject: '새 프로젝트',
+    switchProject: '프로젝트 전환',
+    selectProject: '프로젝트 선택',
+    useTemporary: '임시 대화로 전환',
     sessionInProgress: '대화 진행 중',
     sessionUnread: '새 답변',
     knowledgeBase: '지식베이스',

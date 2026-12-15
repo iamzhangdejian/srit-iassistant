@@ -178,6 +178,7 @@ export default {
     }
   },
   platformApiKeys: {
+    emptyTitle: '還沒有平台 API Key',
     title: '平台 API Key',
     description: '為跨空間自動化建立平台級憑據；呼叫空間介面時透過 X-Tenant-ID 指定目標空間。',
     securityNotice: '平台 API Key 預設可選擇任意空間。請只授予必要能力；金鑰明文僅在建立時顯示一次。',
@@ -838,6 +839,7 @@ export default {
     }
   },
   datasource: {
+    resumeFailed: '恢復同步失敗，請稍後重試',
     title: '資料源管理',
     description: '設定外部資料源，自動同步內容到知識庫',
     add: '新增資料源',
@@ -3895,6 +3897,13 @@ export default {
     }
   },
   error: {
+    requestTimeout: '請求逾時，請稍後重試',
+    tenant: {
+      listApiKeysFailed: '取得 API Key 清單失敗',
+      createApiKeyFailed: '建立 API Key 失敗',
+      deleteApiKeyFailed: '刪除 API Key 失敗',
+      createFailed: '建立空間失敗'
+    },
     networkError: '網路錯誤，請檢查您的網路連結',
     invalidCredentials: '使用者名或密碼錯誤',
     tokenRefreshFailed: 'Token重新整理失敗',
@@ -4571,6 +4580,9 @@ export default {
     }
   },
   chat: {
+    emptyContentWarning: '目前回答還沒有內容，無法複製或加入知識庫',
+    editorOpened: '已打開知識庫編輯器，可繼續編輯後保存',
+    imageReadFailed: '圖片讀取失敗，請重新選擇',
     expertPack: {
       manage: '管理崗位專家',
         answeringAs: '以「{name}」身分回答',
@@ -5952,6 +5964,16 @@ export default {
     }
   },
   input: {
+    fileUpload: {
+      label: '上傳檔案',
+      tooltip: '上傳文件作為本次對話的參考',
+      tooLarge: '檔案超過大小上限',
+      tooMany: '一次最多上傳 {count} 個檔案'
+    },
+    imageUpload: {
+      label: '上傳圖片',
+      tooltip: '上傳圖片，模型會識別圖片內容'
+    },
     addModel: '新增模型',
     placeholder: '輸入問題或描述任務…',
     agentMode: '智慧推論',
@@ -6021,6 +6043,7 @@ export default {
       stopFailed: '停止失敗，請重試'
     },
     webSearch: {
+      label: '網路搜尋',
       toggleOn: '開啟網路搜尋',
       toggleOff: '關閉網路搜尋',
       notConfigured: '未設定網路搜尋引擎'
@@ -6148,6 +6171,7 @@ export default {
     }
   },
   file: {
+    downloadFailed: '檔案下載失敗，請稍後重試',
     upload: '上傳檔案'
   },
   mentionDetail: {
@@ -6827,6 +6851,9 @@ export default {
     }
   },
   settings: {
+    parser: {
+      checking: '檢測中…'
+    },
     modelManagement: '模型管理',
     webSearchConfig: '網路搜尋',
     autoCheckUpdate: '自動下載更新',
@@ -8149,7 +8176,13 @@ export default {
       description: '適用於網頁列印、掃描件、圖片型 PDF。開啟後會逐頁 OCR，解析更完整但耗時和模型呼叫更多。'
     }
   },
+  knowledge: {
+    untitledDocument: '未命名文件'
+  },
   knowledgeBase: {
+    batchDownloading: '準備下載…',
+    selectKnowledgeBase: '請選擇目標知識庫',
+    tagDeleteDesc: '確定刪除標籤"{name}"？該標籤下的所有問答將一併刪除',
     tagAddAction: '新增標籤',
     documentCount: '{count} 個文件',
     filters: '篩選',
@@ -8435,6 +8468,7 @@ export default {
       duplicate: '該目錄已存在'
     },
     folderTree: {
+      collapseFolder: '收起該資料夾',
       totalDocuments: '共 {count} 個文件',
       countHint: '當前目錄 {direct} 個文件，含子目錄共 {total} 個',
       filteredCount: '比對 {count} 個文件',
@@ -8840,6 +8874,10 @@ export default {
     resetRecall: '恢復預設'
   },
   menu: {
+    newProject: '新建專案',
+    switchProject: '換專案',
+    selectProject: '選擇專案',
+    useTemporary: '改為臨時對話',
     sessionInProgress: '會話進行中',
     sessionUnread: '有新回覆',
     knowledgeBase: '知識庫',

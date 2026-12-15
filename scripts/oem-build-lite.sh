@@ -113,7 +113,7 @@ if [ "${SKIP_FRONTEND:-0}" = "1" ]; then
 elif [ ! -f "${FRONTEND_DIST}/index.html" ]; then
   echo "→ 前端：${FRONTEND_DIST} 不存在，首次构建"
   build_frontend
-elif [ -n "$(find frontend/src frontend/index.html frontend/package.json \
+elif [ -n "${FRONTEND_FORCE:-}" ] || [ -n "$(find frontend/src frontend/index.html frontend/package.json \
               -newer "${FRONTEND_DIST}/index.html" -type f -print -quit 2>/dev/null)" ]; then
   echo "→ 前端：源码比 ${FRONTEND_DIST} 新"
   build_frontend
