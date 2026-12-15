@@ -8,26 +8,28 @@
               <ResourceIcon type="agent" :size="24" />
               {{ $t('agent.title') }}
             </h2>
-            <div v-if="view !== 'expert-packs'" class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
-              <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
+            <!-- v3.73：两个页签共用同一套操作区（排序 + 两个创建按钮），位置与顺序完全一致，
+                 切换页签时按钮不位移。专家包页签下按钮文案与目标是专家包。 -->
+            <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
+              <ResourceListToolbar v-if="authStore.isLiteMode && view !== 'expert-packs'" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
-              <t-tooltip v-if="authStore.hasRole('contributor')" :content="$t('agent.createAgent')" placement="bottom">
+              <t-tooltip :content="view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent')" placement="bottom">
                 <t-button variant="text" theme="default" size="small" class="header-action-btn"
-                  data-guide="agent-list-create" style="--wails-draggable: no-drag" @click="handleCreateAgent">
+                  :data-guide="view === 'expert-packs' ? 'expert-pack-create' : 'agent-list-create'" style="--wails-draggable: no-drag" @click="handleCreate">
                   <template #icon>
                     <t-icon name="add" size="18px" />
                   </template>
-                  {{ $t('agent.createAgent') }}
+                  {{ view === 'expert-packs' ? $t('settings.expertPacks.create') : $t('agent.createAgent') }}
                 </t-button>
               </t-tooltip>
               <t-tooltip v-if="authStore.hasRole('contributor') && assistantStore.pageAccess"
-                :content="$t('assistant.create.agentHint')" placement="bottom">
+                :content="view === 'expert-packs' ? $t('assistant.create.expertPackHint') : $t('assistant.create.agentHint')" placement="bottom">
                 <t-button variant="text" theme="default" size="small" class="header-action-btn"
                   style="--wails-draggable: no-drag" @click="assistantCreateVisible = true">
                   <template #icon>
                     <ResourceIcon type="assistant" :size="16" />
                   </template>
-                  {{ $t('assistant.create.agentAction') }}
+                  {{ view === 'expert-packs' ? $t('assistant.create.expertPackAction') : $t('assistant.create.agentAction') }}
                 </t-button>
               </t-tooltip>
             </div>
@@ -49,7 +51,7 @@
           @click="setAgentView('expert-packs')">{{ $t('settings.expertPacks.title') }}</button>
       </div>
       <div v-if="view === 'expert-packs'" class="agent-list-main">
-        <ExpertPacksPanel />
+        <ExpertPacksPanel ref="expertPacksRef" :sort="selectedResourceSort" />
       </div>
       <div v-else class="agent-list-main">
         <EmptyState v-if="keyword.trim() && !(loading || spaceAgentsLoading) && visibleResultCount === 0" icon="search"
@@ -733,7 +735,11 @@
       </div>
     </Transition>
 
-    <AssistantCreateDialog v-model:visible="assistantCreateVisible" kind="agent" @manual="handleCreateAgent" />
+    <AssistantCreateDialog
+      v-model:visible="assistantCreateVisible"
+      :kind="view === 'expert-packs' ? 'expert-pack' : 'agent'"
+      @manual="view === 'expert-packs' ? expertPacksRef?.openCreate() : handleCreateAgent()"
+    />
 
     <!-- 智能体编辑器弹窗 -->
     <AgentEditorModal :visible="editorVisible" :mode="editorMode" :agent="editingAgent"
@@ -1575,6 +1581,17 @@ const openCreateModal = () => {
 }
 
 // 创建智能体
+const expertPacksRef = ref<InstanceType<typeof ExpertPacksPanel> | null>(null)
+
+/** 板块头的「新建」按当前页签分派：同一个位置，两种产物。 */
+const handleCreate = () => {
+  if (view.value === 'expert-packs') {
+    expertPacksRef.value?.openCreate()
+    return
+  }
+  handleCreateAgent()
+}
+
 const handleCreateAgent = () => {
   if (!isReadyForAgent.value) {
     MessagePlugin.warning(t('contextualGuide.tenantModels.needChatModelFirst'))

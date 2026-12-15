@@ -33,7 +33,8 @@ export interface ExpertPackAdmin {
   description: string
   avatar: string
   system_prompt: string
-  allowed_tools: string[]
+  /** null = 运行时使用默认工具集；[] = 一个都不注册。 */
+  allowed_tools: string[] | null
   kb_selection_mode: 'all' | 'selected' | 'none' | ''
   temperature: number
   embedding_top_k: number
@@ -46,6 +47,7 @@ export interface ExpertPackAdmin {
   is_builtin: boolean
   is_custom: boolean
   is_overridden: boolean
+  knowledge_bases?: string[]
   updated_at?: string
 }
 
@@ -54,7 +56,8 @@ export interface ExpertPackInput {
   description: string
   avatar: string
   system_prompt: string
-  allowed_tools: string[]
+  /** null 表示沿用运行时默认工具集；空数组表示不注册任何工具。 */
+  allowed_tools: string[] | null
   kb_selection_mode: string
   temperature: number
   embedding_top_k: number
@@ -64,6 +67,8 @@ export interface ExpertPackInput {
   rerank_threshold: number
   enabled: boolean
   position: number
+  /** 仅 kSelectionMode=selected 时下发；后端在其它模式下忽略。 */
+  knowledge_bases?: string[]
 }
 
 export async function listExpertPacksAdmin(): Promise<ExpertPackAdmin[]> {
