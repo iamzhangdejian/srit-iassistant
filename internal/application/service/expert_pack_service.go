@@ -29,6 +29,111 @@ type ExpertPackService struct {
 	db *gorm.DB
 }
 
+// expertPackAgentType 是专家包在 custom_agents.config.agent_type 里的标记。
+// 与智能体预设（rag-qa/wiki-qa/...）不冲突，是「这是一条专家包记录」的唯一判据。
+const expertPackAgentType = "expert-pack"
+
+// loadAgentRecord 从 custom_agents 读一条专家包记录，返回它与原始 CustomAgent。
+//
+// 合并后 custom_agents 是专家包的新家：原来扁平的检索参数（embedding_top_k 等）
+// 现在住在 config 里。查不到（老库尚未跑迁移，或该包从未保存过）时返回 nil，
+// 调用方回落到 expert_packs——保留这条回退路径，任何一次迁移失败都不会让
+// 已经配置好的专家包凭空消失。
+func (s *ExpertPackService) loadAgentRecord(ctx context.Context, tenantID uint64, id string) *types.CustomAgent {
+	if !types.IsExpertPackAgentID(id) {
+		return nil
+	}
+	if !s.db.Migrator().HasTable(&types.CustomAgent{}) {
+		return nil
+	}
+	var agents []*types.CustomAgent
+	err := s.db.WithContext(ctx).
+		Where("tenant_id = ? AND id = ? AND deleted_at IS NULL", tenantID, id).
+		Limit(1).Find(&agents).Error
+	if err != nil || len(agents) == 0 || agents[0] == nil {
+		return nil
+	}
+	agent := agents[0]
+	if agent.Config.AgentType != expertPackAgentType {
+		return nil
+	}
+	return agent
+}
+
+// agentToRecord 把 custom_agents 行摊平成 ExpertPackRecord，供上层沿用原有逻辑。
+func agentToRecord(agent *types.CustomAgent) *types.ExpertPackRecord {
+	if agent == nil {
+		return nil
+	}
+	c := agent.Config
+	seed := types.ExpertPackSeedCustom
+	if types.GetBuiltinAgentWithContext(context.Background(), agent.ID, agent.TenantID) != nil {
+		seed = types.ExpertPackSeedBuiltin
+	}
+	return &types.ExpertPackRecord{
+		ID:               agent.ID,
+		TenantID:         agent.TenantID,
+		Name:             agent.Name,
+		Description:      agent.Description,
+		Avatar:           agent.Avatar,
+		SystemPrompt:     c.SystemPrompt,
+		AllowedTools:     append([]string(nil), c.AllowedTools...),
+		KBSelectionMode:  c.KBSelectionMode,
+		Temperature:      c.Temperature,
+		EmbeddingTopK:    c.EmbeddingTopK,
+		KeywordThreshold: c.KeywordThreshold,
+		VectorThreshold:  c.VectorThreshold,
+		RerankTopK:       c.RerankTopK,
+		RerankThreshold:  c.RerankThreshold,
+		Scope:            types.ExpertPackScopeWorkspace,
+		SeedSource:       seed,
+		Enabled:          true,
+		CreatedAt:        agent.CreatedAt,
+		UpdatedAt:        agent.UpdatedAt,
+	}
+}
+
+// saveAgentRecord 把记录写进 custom_agents。
+func (s *ExpertPackService) saveAgentRecord(ctx context.Context, rec *types.ExpertPackRecord) error {
+	var agents []*types.CustomAgent
+	err := s.db.WithContext(ctx).
+		Where("tenant_id = ? AND id = ?", rec.TenantID, rec.ID).
+		Limit(1).Find(&agents).Error
+	if err != nil {
+		return fmt.Errorf("load expert pack agent: %w", err)
+	}
+	var agent *types.CustomAgent
+	if len(agents) > 0 && agents[0] != nil {
+		agent = agents[0]
+	}
+	if agent == nil {
+		agent = &types.CustomAgent{
+			ID:        rec.ID,
+			TenantID:  rec.TenantID,
+			IsBuiltin: true,
+		}
+	}
+	agent.Name = rec.Name
+	agent.Description = rec.Description
+	agent.Avatar = rec.Avatar
+	agent.DeletedAt = gorm.DeletedAt{}
+	agent.Config.AgentMode = types.AgentModeSmartReasoning
+	agent.Config.AgentType = expertPackAgentType
+	agent.Config.SystemPrompt = rec.SystemPrompt
+	agent.Config.AllowedTools = append([]string(nil), rec.AllowedTools...)
+	agent.Config.KBSelectionMode = rec.KBSelectionMode
+	agent.Config.Temperature = rec.Temperature
+	agent.Config.EmbeddingTopK = rec.EmbeddingTopK
+	agent.Config.KeywordThreshold = rec.KeywordThreshold
+	agent.Config.VectorThreshold = rec.VectorThreshold
+	agent.Config.RerankTopK = rec.RerankTopK
+	agent.Config.RerankThreshold = rec.RerankThreshold
+	if !rec.Enabled {
+		agent.DeletedAt = gorm.DeletedAt{Time: time.Now(), Valid: true}
+	}
+	return s.db.WithContext(ctx).Save(agent).Error
+}
+
 // NewExpertPackService 构造服务。
 func NewExpertPackService(db *gorm.DB) *ExpertPackService {
 	return &ExpertPackService{db: db}
@@ -316,8 +421,19 @@ func (s *ExpertPackService) Save(ctx context.Context, tenantID uint64, id string
 		rec.Enabled = *in.Enabled
 	}
 	rec.Position = in.Position
+	// 合并后写入 custom_agents；同时保留 expert_packs 的写入，作为回滚底气——
+	// 万一需要退回旧版本，旧代码读到的仍是最新内容，而不是合并前的旧值。
+	//
+	// custom_agents 在极老库上可能尚未建表（迁移没跑到 000000），
+	// 这时跳过主表写入而不是让保存整体失败：老表能存就先存着，
+	// 等迁移补齐后由 loadAgentRecord 自然回落到新家。
+	if s.db.Migrator().HasTable(&types.CustomAgent{}) {
+		if err := s.saveAgentRecord(ctx, rec); err != nil {
+			return nil, fmt.Errorf("save expert pack: %w", err)
+		}
+	}
 	if err := s.db.WithContext(ctx).Save(rec).Error; err != nil {
-		return nil, fmt.Errorf("save expert pack: %w", err)
+		return nil, fmt.Errorf("save expert pack (legacy table): %w", err)
 	}
 	return s.Get(ctx, tenantID, id)
 }
@@ -330,6 +446,15 @@ func (s *ExpertPackService) Delete(ctx context.Context, tenantID uint64, id stri
 	res := s.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&types.ExpertPackRecord{})
 	if res.Error != nil {
 		return fmt.Errorf("delete expert pack: %w", res.Error)
+	}
+	// custom_agents 用软删：内置包的覆盖行删掉后要回落 YAML，
+	// 而不是让解析链在 custom_agents 里查到一条已删的残影。
+	if s.db.Migrator().HasTable(&types.CustomAgent{}) {
+		if err := s.db.WithContext(ctx).
+			Where("tenant_id = ? AND id = ?", tenantID, id).
+			Delete(&types.CustomAgent{}).Error; err != nil {
+			return fmt.Errorf("delete expert pack agent: %w", err)
+		}
 	}
 	return nil
 }
@@ -354,6 +479,10 @@ func (s *ExpertPackService) loadAll(ctx context.Context, tenantID uint64) ([]*ty
 }
 
 func (s *ExpertPackService) loadOne(ctx context.Context, tenantID uint64, id string) (*types.ExpertPackRecord, error) {
+	// 合并后 custom_agents 是权威来源；查不到再回落老表，覆盖迁移未执行的情况。
+	if agent := s.loadAgentRecord(ctx, tenantID, id); agent != nil {
+		return agentToRecord(agent), nil
+	}
 	var records []*types.ExpertPackRecord
 	err := s.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Limit(1).Find(&records).Error
 	if err != nil {
