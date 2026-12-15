@@ -1194,6 +1194,33 @@ func resolveBuiltinAgentPromptIDs(pt *PromptTemplatesConfig) {
 		}
 		return ""
 	})
+	// 启动时解析出的正文是固定语种的一份快照。这里注册按语种取正文的解析器，
+	// 让内置智能体的提示词随请求语言变化——否则中文界面下模型收到的仍是英文，
+	// 而名称和描述早已按 locale 覆盖，两者对不上。
+	types.SetBuiltinAgentPromptLocalizer(func(id, locale string) string {
+		if pt == nil || id == "" || locale == "" {
+			return ""
+		}
+		matches := LocalizeTemplates(FindAllTemplatesByID(pt, id), locale)
+		if len(matches) == 0 {
+			return ""
+		}
+		return matches[0].Content
+	})
+}
+
+// FindAllTemplatesByID returns every template with the given ID (at most one
+// per category), as a single slice, or nil when the ID is unknown. It exists so
+// the locale resolver can run LocalizeTemplates over exactly the matching
+// template instead of the whole catalogue.
+func FindAllTemplatesByID(pt *PromptTemplatesConfig, id string) []PromptTemplate {
+	if pt == nil || id == "" {
+		return nil
+	}
+	if t := FindTemplateByID(pt, id); t != nil {
+		return []PromptTemplate{*t}
+	}
+	return nil
 }
 
 // promptTemplateFile 用于解析模板文件

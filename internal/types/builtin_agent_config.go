@@ -165,6 +165,56 @@ func ApplyBuiltinAgentLocalization(ctx context.Context, agent *CustomAgent) {
 		agent.Description = localized.Description
 	}
 	agent.Avatar = localized.Avatar
+
+	// 名称和描述能按语种覆盖，正文原先不能：entry.Config 里那份正文是启动时
+	// 解析的英文快照。引用型正文（有 system_prompt_id / context_template_id）
+	// 按当前语种重新取一次；用户或租户自己写过的正文没有引用的语义，原样保留。
+	locale := localeFromCtx(ctx)
+	if id := agent.Config.SystemPromptID; id != "" {
+		if content := resolveBuiltinPromptContent(id, locale); content != "" {
+			agent.Config.SystemPrompt = content
+		}
+	}
+	if id := agent.Config.ContextTemplateID; id != "" {
+		if content := resolveBuiltinPromptContent(id, locale); content != "" {
+			agent.Config.ContextTemplate = content
+		}
+	}
+}
+
+// builtinAgentPromptLocalizer resolves a prompt template ID to its content in
+// the requested locale. Registered at startup by internal/config, which owns
+// the template files; nil means only the startup-time English snapshot is
+// available.
+//
+// 为什么要这个钩子：ResolveBuiltinAgentPromptRefs 在启动时把 system_prompt_id
+// 解析成一段正文写进 entry.Config，此后所有请求共用同一种语言。改名和描述
+// 靠 i18n 覆盖，正文却没有对应机制，于是中文界面下内置智能体的提示词仍是
+// 英文——这类正文恰恰最需要和界面语言一致，因为它是模型读的指令。
+var (
+	builtinAgentPromptLocalizerMu sync.RWMutex
+	builtinAgentPromptLocalizer   func(id, locale string) string
+)
+
+// SetBuiltinAgentPromptLocalizer installs the per-locale template resolver.
+// Passing nil restores the startup-only behaviour.
+func SetBuiltinAgentPromptLocalizer(fn func(id, locale string) string) {
+	builtinAgentPromptLocalizerMu.Lock()
+	builtinAgentPromptLocalizer = fn
+	builtinAgentPromptLocalizerMu.Unlock()
+}
+
+func resolveBuiltinPromptContent(id, locale string) string {
+	if id == "" || locale == "" {
+		return ""
+	}
+	builtinAgentPromptLocalizerMu.RLock()
+	fn := builtinAgentPromptLocalizer
+	builtinAgentPromptLocalizerMu.RUnlock()
+	if fn == nil {
+		return ""
+	}
+	return fn(id, locale)
 }
 
 var builtinAgentEntriesTestMu sync.Mutex
