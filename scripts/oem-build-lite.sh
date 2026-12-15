@@ -12,7 +12,11 @@
 # 用法：
 #   bash scripts/oem-build-lite.sh                 # 给当前平台打包
 #   SKIP_ANYDOC=1 bash scripts/oem-build-lite.sh   # 跳过 anydoc（快速验证用）
+#   SKIP_FRONTEND=1 bash scripts/oem-build-lite.sh # 复用已有 frontend/dist，不重编前端
 #   TARGET=darwin/arm64 bash scripts/oem-build-lite.sh
+#
+# 前端：脚本会自己判断 frontend/dist 是否过期（不存在、或 frontend/src 更新），
+# 过期就重新 npm run build；只有确定前端没改时再用 SKIP_FRONTEND=1 提速。
 #
 # 依赖：
 #   - Go 1.26+           （go.mod 要求）
@@ -86,6 +90,35 @@ need wails "go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0"
 
 if [[ "${BUILD_TAGS}" == *anydoc* ]]; then
   need cargo "安装 Rust（https://rustup.rs），或设 SKIP_ANYDOC=1 跳过文档解析引擎"
+fi
+
+# ── 步骤 0.5：前端产物 ─────────────────────────────────────────────────
+# 这里以前什么都不做，直接假定 frontend/dist 已经是最新的。结果是改了前端、
+# 脚本照跑照打包、安装包里却还是上一次的静态资源——界面上「改了没生效」，
+# 排查方向会被带偏到缓存或版本号上。
+#
+# 现在：dist/index.html 不存在、或 frontend/src 里有比它更新的文件，就重编一次。
+# 前端源码里出现新文件（新增组件）靠 mtime 比较也能发现，不需要额外指纹。
+build_frontend() {
+  echo "→ 构建前端：frontend/dist"
+  ( cd frontend && npm run build )
+}
+
+FRONTEND_DIST="frontend/dist"
+if [ "${SKIP_FRONTEND:-0}" = "1" ]; then
+  # 显式跳过时必须已经有产物，否则 Wails 窗口会显示 401 页。
+  [ -f "${FRONTEND_DIST}/index.html" ] || {
+    echo "✗ SKIP_FRONTEND=1 但 ${FRONTEND_DIST}/index.html 不存在" >&2; exit 1; }
+  echo "→ 前端：按 SKIP_FRONTEND=1 跳过，沿用已有 ${FRONTEND_DIST}"
+elif [ ! -f "${FRONTEND_DIST}/index.html" ]; then
+  echo "→ 前端：${FRONTEND_DIST} 不存在，首次构建"
+  build_frontend
+elif [ -n "$(find frontend/src frontend/index.html frontend/package.json \
+              -newer "${FRONTEND_DIST}/index.html" -type f -print -quit 2>/dev/null)" ]; then
+  echo "→ 前端：源码比 ${FRONTEND_DIST} 新"
+  build_frontend
+else
+  echo "→ 前端：${FRONTEND_DIST} 已是最新"
 fi
 
 # ── 平台相关的交叉编译工具链 ───────────────────────────────────────────
