@@ -174,7 +174,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { createModel, debugModel, discoverModels, updateModel } from '@/api/model'
 import { createKnowledgeBase, uploadKnowledgeFile } from '@/api/knowledge-base'
-import { markFirstRunDone } from '@/router/firstRunGate'
+import { skipFirstRun } from '@/router/firstRunGate'
 import { trackFirstRun } from '@/utils/firstRunTelemetry'
 import { useProjectStore } from '@/stores/project'
 import { useSettingsStore } from '@/stores/settings'
@@ -410,15 +410,15 @@ async function buildSample() {
 // ---------------------------------------------------------------------------
 const question = ref('')
 
-function skip() {
+async function skip() {
   trackFirstRun('wizard_skipped', stepLabels.value[step.value] || '')
-  markFirstRunDone()
+  await skipFirstRun()
   router.replace('/platform/creatChat')
 }
 
 function startChat() {
   trackFirstRun('wizard_finished', 'ask')
-  markFirstRunDone()
+  // 不再写「引导完成」标记：是否继续引导只由「有没有模型」决定（v3.73）。
   // 选中示例知识库后再进入对话页：createNewSession 读的就是这份选择。
   settingsStore.settings.selectedKnowledgeBases = kbId.value ? [kbId.value] : []
   router.push({

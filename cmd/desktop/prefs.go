@@ -14,11 +14,12 @@ import (
 const desktopPrefsFileName = "desktop-prefs.json"
 
 type desktopPrefs struct {
-	HTTPPort       int      `json:"http_port"`
-	HTTPBindPublic bool     `json:"http_bind_public"`
-	ProjectDirs    []string `json:"project_dirs,omitempty"`
-	ApprovalMode   string   `json:"approval_mode,omitempty"`
-	SessionRoot    string   `json:"session_root,omitempty"`
+	HTTPPort        int      `json:"http_port"`
+	HTTPBindPublic  bool     `json:"http_bind_public"`
+	ProjectDirs     []string `json:"project_dirs,omitempty"`
+	ApprovalMode    string   `json:"approval_mode,omitempty"`
+	SessionRoot     string   `json:"session_root,omitempty"`
+	FirstRunSkipped bool     `json:"first_run_skipped,omitempty"`
 }
 
 // Which stances exist, and which of them this build can serve, are decided by
@@ -130,6 +131,20 @@ func SaveDesktopHTTPPortPreference(port int) error {
 func SaveDesktopHTTPBindPublicPreference(v bool) error {
 	cur := loadDesktopPrefs()
 	cur.HTTPBindPublic = v
+	return saveDesktopPrefs(cur)
+}
+
+// LoadFirstRunSkipped 报告用户是否显式跳过过首启引导。
+// 跳过是永久的：与模型是否存在无关，之后都不再主动进入向导。
+func LoadFirstRunSkipped() bool {
+	return loadDesktopPrefs().FirstRunSkipped
+}
+
+// SaveFirstRunSkipped 记录用户已跳过首启引导（持久化在 desktop-prefs.json，
+// 不随 WebView 缓存清理丢失）。
+func SaveFirstRunSkipped() error {
+	cur := loadDesktopPrefs()
+	cur.FirstRunSkipped = true
 	return saveDesktopPrefs(cur)
 }
 

@@ -10,9 +10,31 @@
       <!-- 授权无效：把后端原因摊开讲，避免用户重复绑同一个码 -->
       <p v-if="showReason" class="gate-reason">{{ reason }}</p>
 
+      <!-- 授权状态读取失败：不当作已授权放行，给出重试 -->
+      <section v-if="licenseLoadError" class="gate-section gate-enter">
+        <t-alert theme="error" :message="licenseLoadError" />
+        <t-button theme="primary" size="large" block :loading="loadingLicense" @click="retryLicense">
+          重试
+        </t-button>
+      </section>
+
       <!-- 已授权：静默建会话后直接进系统，不留可点的「登录」按钮 -->
-      <section v-if="!licenseRequired" class="gate-section gate-enter">
-        <div v-if="!enterError" class="gate-progress">
+      <section v-else-if="!licenseRequired" class="gate-section gate-enter">
+        <div v-if="restarting" class="gate-progress">
+          <t-loading size="small" />
+          <span>授权已生效，正在重启应用…</span>
+        </div>
+        <template v-else-if="restartRequired">
+          <t-alert theme="success" message="授权已生效" />
+          <p class="gate-hint">
+            智能体、MCP 服务、数据源同步、自动化、浏览器等授权功能在启动时装配，
+            需要完全退出并重新打开应用后才会显示。
+          </p>
+          <t-button theme="primary" size="large" block @click="enterSystem">
+            继续进入系统
+          </t-button>
+        </template>
+        <div v-else-if="!enterError" class="gate-progress">
           <t-loading size="small" />
           <span>正在进入系统…</span>
         </div>
@@ -130,6 +152,10 @@ const licenseCode = ref('')
 const binding = ref(false)
 const licenseError = ref('')
 const enterError = ref('')
+const restartRequired = ref(false)
+const restarting = ref(false)
+const loadingLicense = ref(false)
+const licenseLoadError = ref('')
 
 const licenseEnabled = computed(() => license.enabled.value)
 // 服务端/开发形态不启用授权：直接放行进入，不显示绑定卡。
@@ -151,9 +177,11 @@ const gateTitle = computed(() => {
 })
 
 const gateSubtitle = computed(() => {
-  if (licenseRequired.value) return '本机尚未授权，导入授权码后即可使用'
-  if (state.value === 'readonly') return '授权已过期，以只读方式进入'
-  if (state.value === 'grace') return '授权已到期，宽限期内仍可正常使用'
+  if (licenseRequired.value) {
+    if (state.value === 'readonly') return '授权已过期，请导入新的授权码后继续使用'
+    if (state.value === 'grace') return '授权即将到期，请导入新的授权码后继续使用'
+    return '本机尚未授权，导入授权码后即可使用'
+  }
   return '授权校验通过，无需账号登录'
 })
 
@@ -199,14 +227,22 @@ const handleBind = async () => {
     // 绑定成功后授权闸门可能从 invalid 变 valid，重新取一次状态再进系统，
     // 避免守卫手里还是旧状态把用户弹回来。
     await ensureLicenseStatus(true)
-    const ok = await ensureDesktopSession()
-    if (!ok) {
-      enterError.value = '授权已生效，但无法建立本机会话'
-      return
-    }
     licenseCode.value = ''
-    MessagePlugin.success('授权已生效')
-    landAfterEnter()
+    // 授权功能位对应的路由与能力清单只在启动时装配一次，绑定后必须重启才能
+    // 解锁智能体/MCP/数据源/自动化/浏览器。桌面端直接自动重启，重启后走统一
+    // 启动链路：有效授权 → 静默建会话 → 无模型则进入首启引导。
+    const bridge = (window as any)?.go?.main?.App
+    if (bridge?.RestartApp) {
+      restarting.value = true
+      try {
+        await bridge.RestartApp()
+        return
+      } catch {
+        restarting.value = false
+        // 自动重启失败退回手动重启提示，不让用户卡在加载态。
+      }
+    }
+    restartRequired.value = true
   } catch (error: any) {
     licenseError.value = error?.message || '授权码校验失败，请检查后重试'
   } finally {
@@ -214,9 +250,31 @@ const handleBind = async () => {
   }
 }
 
+const loadLicenseStatus = async (force = false): Promise<boolean> => {
+  loadingLicense.value = true
+  licenseLoadError.value = ''
+  try {
+    await ensureLicenseStatus(force)
+    return true
+  } catch (error: any) {
+    licenseLoadError.value = error?.message || '无法读取授权状态，请重试'
+    return false
+  } finally {
+    loadingLicense.value = false
+  }
+}
+
+const retryLicense = async () => {
+  const ok = await loadLicenseStatus(true)
+  if (ok && !license.blocked.value) {
+    await enterSystem()
+  }
+}
+
 onMounted(async () => {
-  await ensureLicenseStatus()
-  // 已授权（含只读/宽限）→ 不再让用户点任何东西，直接进系统。
+  const ok = await loadLicenseStatus()
+  if (!ok) return
+  // 授权有效（enabled=false 的开发模式视为有效）→ 直接进系统。
   if (!license.blocked.value) {
     await enterSystem()
   }

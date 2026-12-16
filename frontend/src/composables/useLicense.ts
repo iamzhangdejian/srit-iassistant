@@ -78,19 +78,15 @@ export function useLicense() {
   const state = computed<LicenseState>(() => status.value?.state ?? 'valid')
   const enabled = computed(() => status.value?.enabled === true)
 
-  // 授权闸门开着，且当前状态不足以正常使用。
+  // 授权闸门开着，且当前状态不是 valid（missing/invalid/readonly/grace 都算）。
   //
-  // readonly 不算「被挡住」：那是过期降级，用户仍应能进系统看资料，
-  // 只是生成类功能不可用（由 canUse 逐项判断）。grace 是宽限期，同理。
-  //
-  // 判定写成「黑名单」而不是「白名单」：新增一个状态时，默认行为应当
-  // 是放行，否则会出现「后端加了状态、前端把所有人挡在门外」的事故。
+  // 产品口径：只要没有有效授权，一律先回授权页重新绑定；
+  // 过期降级（readonly）与宽限期（grace）不再放行进入应用。
+  // 只有 enabled=false（未启用授权服务的开发/非 OEM 构建）才放行。
   const blocked = computed(
     () =>
       enabled.value &&
-      state.value !== 'valid' &&
-      state.value !== 'grace' &&
-      state.value !== 'readonly',
+      state.value !== 'valid',
   )
 
   const needsRenewal = computed(() => enabled.value && (state.value === 'grace' || state.value === 'readonly'))

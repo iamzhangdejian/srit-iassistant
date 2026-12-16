@@ -239,6 +239,11 @@ func desktopWindowTitle() string {
 }
 
 func main() {
+	// 重启助手分流必须放在最前面：只等旧进程退出并拉起新实例，不初始化任何业务。
+	if handled, code := runRelaunchHelperIfRequested(os.Args); handled {
+		os.Exit(code)
+	}
+
 	// 先把启动痕迹落盘：Windows 没有控制台，启动 panic 只表现为「双击没反应」。
 	bootExec, bootErr := os.Executable()
 	if bootErr == nil {

@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -97,6 +99,34 @@ func (a *App) AutoCheckForUpdates() {
 
 // GetAutoSetupToken exposes the per-process capability only through the native bridge.
 func (a *App) GetAutoSetupToken() string { return a.setupToken }
+
+// IsFirstRunSkipped 报告用户是否显式跳过过首启引导（持久化在 desktop-prefs.json）。
+func (a *App) IsFirstRunSkipped() bool { return LoadFirstRunSkipped() }
+
+// SkipFirstRun 永久记录「跳过首启引导」。
+func (a *App) SkipFirstRun() error { return SaveFirstRunSkipped() }
+
+// RestartApp 重新启动桌面应用。
+//
+// 授权功能位对应的路由与能力清单只在启动时装配一次，绑定授权码后必须重启
+// 才能生效；前端在绑定成功后调用本方法，由这里拉起一个等待旧进程退出的
+// 助手进程，再让当前进程走后端收尾流程退出（带 6 秒兜底看门狗，与菜单退出
+// 同一条路径，避免收尾卡住时变成隐形僵尸进程）。
+func (a *App) RestartApp() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve executable: %w", err)
+	}
+	if err := spawnRelaunchHelper(exe); err != nil {
+		return fmt.Errorf("spawn relaunch helper: %w", err)
+	}
+	go func() {
+		time.AfterFunc(6*time.Second, func() { os.Exit(0) })
+		a.shutdown(context.Background())
+		os.Exit(0)
+	}()
+	return nil
+}
 
 // GetApprovalMode returns the machine-local sandbox approval mode.
 func (a *App) GetApprovalMode() string {

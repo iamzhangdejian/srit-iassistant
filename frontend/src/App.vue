@@ -10,6 +10,7 @@ import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { refreshLicenseStatus, useLicense } from '@/composables/useLicense'
 import { consumePendingTenantSwitchToast } from '@/utils/tenantSwitch'
 import { useRoleLabel } from '@/composables/useRoleLabel'
 import { renderWorkspaceNotifyContent } from '@/utils/workspaceNotifyContent'
@@ -27,6 +28,26 @@ const { roleIcon } = useRoleLabel()
 const router = useRouter()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
+const license = useLicense()
+
+// 回到应用时重新读一次授权状态：运行中被撤权/过期时立即回到授权页。
+const recheckLicenseOnReturn = async () => {
+  try {
+    await refreshLicenseStatus()
+  } catch {
+    return
+  }
+  if (!license.blocked.value) return
+  const current = router.currentRoute.value
+  if (current.path !== '/login') {
+    router.replace({ path: '/login', query: current.query })
+  }
+}
+const onDocumentVisibilityChange = () => {
+  if (document.visibilityState === 'visible') {
+    void recheckLicenseOnReturn()
+  }
+}
 
 const tdLocaleMap: Record<string, object> = {
   'en-US': enUSConfig,
@@ -107,6 +128,8 @@ const showPendingTenantSwitchToast = () => {
 }
 
 onMounted(() => {
+  window.addEventListener('focus', recheckLicenseOnReturn)
+  document.addEventListener('visibilitychange', onDocumentVisibilityChange)
   // OEM: 运行时注入产品名到浏览器标题，保证与 src/config/oem.ts 单一来源一致
   document.title = BRAND.name
 
@@ -136,6 +159,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('focus', recheckLicenseOnReturn)
+  document.removeEventListener('visibilitychange', onDocumentVisibilityChange)
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer)
   }
