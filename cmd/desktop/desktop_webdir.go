@@ -20,17 +20,21 @@ import (
 // {"error":"Unauthorized: missing authentication"}。
 //
 // 查找顺序：
-//  1. <Resources>/web —— 打包时由 scripts/package-*.sh 把 frontend/dist 放进来
-//  2. <可执行文件目录>/web —— 非 .app 的分发方式（tar 包、Windows 安装目录）
-//  3. 仓库里的 frontend/dist —— wails dev / 本地直跑二进制时用
+//  1. <Resources>/web 或 <exe 目录>/web —— 打包产物与安装目录
+//  2. <configRoot>/frontend/dist —— 仓库内直接运行（main 会先 chdir 到 configRoot）
+//  3. <exe 目录>/../../../../frontend/dist —— 仓库布局下从 build/bin 直接运行，
+//     不依赖 cwd（main 已 chdir 到 configRoot，cwd 相对路径会指到仓库外）
 //
-// 三个位置都要求存在 index.html，避免把空目录当资源根。
+// 每个位置都要求存在 index.html，避免把空目录当资源根。
 func resolveDesktopWebDir(hasConfigRoot bool) (string, bool) {
 	var candidates []string
 	if hasConfigRoot {
 		cwd, err := os.Getwd()
 		if err == nil {
-			candidates = append(candidates, filepath.Join(cwd, "web"))
+			candidates = append(candidates,
+				filepath.Join(cwd, "web"),
+				filepath.Join(cwd, "frontend", "dist"),
+			)
 		}
 	}
 	if execPath, err := os.Executable(); err == nil {
@@ -39,10 +43,10 @@ func resolveDesktopWebDir(hasConfigRoot bool) (string, bool) {
 			filepath.Join(base, "web"),
 			// .app 分发：Contents/MacOS/<bin> → Contents/Resources/web
 			filepath.Join(base, "..", "Resources", "web"),
+			// 仓库布局：<repo>/cmd/desktop/build/bin/<bin> → <repo>/frontend/dist
+			filepath.Join(base, "..", "..", "..", "..", "frontend", "dist"),
 		)
 	}
-	// 仓库布局：<repo>/cmd/desktop/build/bin/<bin> → <repo>/frontend/dist
-	candidates = append(candidates, filepath.Join("..", "..", "..", "..", "frontend", "dist"))
 
 	for _, dir := range candidates {
 		if abs, err := filepath.Abs(dir); err == nil {

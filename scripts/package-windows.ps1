@@ -26,6 +26,9 @@ param(
     [string]$SignCertThumbprint = $env:WIN_SIGN_THUMBPRINT,
     [string]$SignCertSubject = $env:WIN_SIGN_SUBJECT,
     [string]$TimestampUrl = "http://timestamp.digicert.com",
+    # 免管理员安装：装到 %LOCALAPPDATA%\Programs、快捷方式与卸载项写 HKCU、
+    # 清单为 asInvoker（不触发 UAC）。适合普通用户或被 UAC/提权策略拦住的机器。
+    [switch]$UserInstall,
     [switch]$StageOnly
 )
 
@@ -86,6 +89,18 @@ if (-not (Test-Path $exe)) {
     Write-Error "未找到 $exe，请先执行 oem-build-lite.sh"
 }
 
+# ── 0. 先给要进安装包的二进制签名 ─────────────────────────────────────
+# 必须在组装 staging 之前签：安装包封的是 staging 里的副本。原实现把
+# Sign-File $exe 放在 makensis 前，签的是 bin 里那份，安装包里仍是未签名的旧拷贝；
+# 启动器是快捷方式的实际入口，诊断工具用于客户机自查，也一并签。
+$launcher = Join-Path $repoRoot "cmd\desktop\build\bin\$LauncherName.exe"
+$diag = Join-Path $repoRoot "cmd\desktop\build\bin\$AppName-诊断.exe"
+if (-not $placeholderExe) {
+    Sign-File $exe
+    if (Test-Path $launcher) { Sign-File $launcher }
+    if (Test-Path $diag) { Sign-File $diag }
+}
+
 # ── 1. 组装安装目录 ────────────────────────────────────────────────────
 $stage = Join-Path $repoRoot "cmd\desktop\build\windows_staging"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
@@ -101,7 +116,6 @@ Copy-Item $exe (Join-Path $stage "$AppName.exe")
 # %APPDATA%\国研智研体\logs\launcher.log，再拉起主程序；拉起失败时把
 # Win32 错误码（225=被安全软件阻止、5=拒绝访问、1260=组策略禁止）翻译成
 # 人话并弹窗。这样「谁被拦了」第一次就能自证，不必再登客户机复现。
-$launcher = Join-Path $repoRoot "cmd\desktop\build\bin\$LauncherName.exe"
 $useLauncher = Test-Path $launcher
 if ($useLauncher) {
     Copy-Item $launcher (Join-Path $stage "$LauncherName.exe")
@@ -244,7 +258,11 @@ if ($StageOnly) {
 
 # 产物名必须能被 cmd/desktop/update.go 的 findBestAsset 认出来：
 # 它按 "win" + "amd64" 匹配可执行文件，早先叫 -windows-x64-Setup.exe 会匹配失败。
-$outFile = "${AppName}-${Version}-windows-amd64-Setup.exe"
+$outFile = if ($UserInstall) {
+    "${AppName}-${Version}-windows-amd64-Setup-per-user.exe"
+} else {
+    "${AppName}-${Version}-windows-amd64-Setup.exe"
+}
 $outName = "cmd\desktop\build\bin\$outFile"
 $outAbs  = Join-Path $repoRoot $outName
 
@@ -269,6 +287,15 @@ if ($useLauncher) {
     $lnkTarget = "`$INSTDIR\$AppName.exe"
 }
 
+$nsisExecLevel = if ($UserInstall) { 'user' } else { 'admin' }
+$nsisRegRoot = if ($UserInstall) { 'HKCU' } else { 'HKLM' }
+$nsisShellContext = if ($UserInstall) { 'current' } else { 'all' }
+$nsisInstallDir = if ($UserInstall) {
+    '"$LOCALAPPDATA\Programs\' + $AppName + '"'
+} else {
+    '"$PROGRAMFILES64\' + $AppName + '"'
+}
+
 $nsi = @"
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -285,10 +312,10 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "© 2025 国研智研体"
 
 Name "$AppName"
 OutFile "$outAbs"
-InstallDir "`$PROGRAMFILES64\$AppName"
+InstallDir $nsisInstallDir
 ; 记住上次安装目录，覆盖安装时不会再问一遍
-InstallDirRegKey HKLM "Software\$AppName" "InstallDir"
-RequestExecutionLevel admin
+InstallDirRegKey $nsisRegRoot "Software\$AppName" "InstallDir"
+RequestExecutionLevel $nsisExecLevel
 Unicode true
 SetCompressor /SOLID lzma
 ${iconDefine}
@@ -304,11 +331,11 @@ ${iconDefine}
 !insertmacro MUI_LANGUAGE "English"
 
 Section "Install"
-  SetShellVarContext all
+  SetShellVarContext $nsisShellContext
   SetOutPath "`$INSTDIR"
   File /r "*.*"
 
-  WriteRegStr HKLM "Software\$AppName" "InstallDir" "`$INSTDIR"
+  WriteRegStr $nsisRegRoot "Software\$AppName" "InstallDir" "`$INSTDIR"
   WriteUninstaller "`$INSTDIR\uninstall.exe"
 
   CreateDirectory "`$SMPROGRAMS\$AppName"
@@ -317,15 +344,15 @@ Section "Install"
   CreateShortcut "`$SMPROGRAMS\$AppName\$AppName.lnk" "$lnkTarget" "" "" "" "" "" "${AppName}"
   CreateShortcut "`$DESKTOP\$AppName.lnk" "$lnkTarget" "" "" "" "" "" "${AppName}"
 
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayName" "$AppName"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayVersion" "$Version"
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayName" "$AppName"
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayVersion" "$Version"
   ; 图标仍取主程序（它有完整图标资源），不取启动器。
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayIcon" "`$INSTDIR\$AppName.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "Publisher" "国研智研体"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "InstallLocation" "`$INSTDIR"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "UninstallString" '"$INSTDIR\uninstall.exe"'
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "NoModify" 1
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "NoRepair" 1
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayIcon" "`$INSTDIR\$AppName.exe"
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "Publisher" "国研智研体"
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "InstallLocation" "`$INSTDIR"
+  WriteRegStr $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegDWORD $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "NoModify" 1
+  WriteRegDWORD $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "NoRepair" 1
 SectionEnd
 
 ; ── WebView2 运行时：Wails 的前端容器，缺了整个窗口打不开 ───────────
@@ -347,12 +374,12 @@ Section "WebView2"
 SectionEnd
 
 Section "Uninstall"
-  SetShellVarContext all
+  SetShellVarContext $nsisShellContext
   Delete "`$SMPROGRAMS\$AppName\$AppName.lnk"
   RMDir "`$SMPROGRAMS\$AppName"
   Delete "`$DESKTOP\$AppName.lnk"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName"
-  DeleteRegKey HKLM "Software\$AppName"
+  DeleteRegKey $nsisRegRoot "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName"
+  DeleteRegKey $nsisRegRoot "Software\$AppName"
 
   ; 用户数据默认保留：知识库、会话、授权码都在里面，误删代价远大于残留。
   IfSilent keep_userdata
@@ -371,8 +398,9 @@ $nsiPath = Join-Path $stage "installer.nsi"
 [System.IO.File]::WriteAllText($nsiPath, $nsi, (New-Object System.Text.UTF8Encoding($true)))
 
 # ── 3. 编译安装包 ──────────────────────────────────────────────────────
-# 先签 exe 再打安装包：安装包里封的是已签名的主程序，客户装完直接可信。
-Sign-File $exe
+# 注意：主程序/启动器/诊断工具已在组装 staging 之前签过名，staging 里就是已签副本。
+# 这里再补签一次，防止有人单独重跑打包时漏签。
+if (-not $placeholderExe) { Sign-File $exe }
 
 Write-Host "→ 编译 NSIS 安装包"
 Push-Location $stage
@@ -415,8 +443,14 @@ if (Test-Path $out) {
 # 与 manifest.json 互补：manifest 说明「这是哪次构建」，SUMS 证明「字节没变」。
 if (Test-Path $out) {
     $sumsPath = Join-Path (Split-Path $out) "SHA256SUMS.txt"
+    $binDir = Split-Path $out -Parent
+    $extra = @()
+    foreach ($pat in @("${AppName}-*-Setup*.exe", "${AppName}-*-portable.zip")) {
+        Get-ChildItem (Join-Path $binDir $pat) -ErrorAction SilentlyContinue |
+            ForEach-Object { $extra += $_.FullName }
+    }
     $lines = @()
-    foreach ($f in @($out, $exe)) {
+    foreach ($f in (@($out, $exe) + $extra | Select-Object -Unique)) {
         if (-not $f -or -not (Test-Path $f)) { continue }
         $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
         $lines += "$hash  $([System.IO.Path]::GetFileName($f))"

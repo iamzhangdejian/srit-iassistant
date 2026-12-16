@@ -397,6 +397,19 @@ if [[ "${TARGET_PLATFORM}" == windows* ]]; then
     echo "✗ 未找到 ${src_bin}（也没有 .exe 变体）；bin 目录当前内容：" >&2
     ls -l "${bin_dir}" 2>/dev/null >&2 || echo "  （目录不存在）" >&2
   fi
+  # 同步前端静态资源到 exe 同目录的 web/：直接双击 build/bin 下的 exe 时，
+  # resolveDesktopWebDir 的 <exeDir>/web 候选即可命中，不依赖仓库目录结构。
+  if [[ -z "${OUT_SUFFIX}" && -f "${FRONTEND_DIST}/index.html" ]]; then
+    rm -rf "${bin_dir}/web"
+    cp -R "${FRONTEND_DIST}" "${bin_dir}/web"
+    echo "→ 已同步前端静态资源：${bin_dir}/web"
+  fi
+  # 授权公钥同步到 bin：与安装目录布局一致，直接双击 bin 下的 exe 时
+  # 授权闸门同样生效，不会出现「bin 里直接进主界面、安装后却要求授权码」。
+  if [[ -z "${OUT_SUFFIX}" && -f "config/license/public.key" ]]; then
+    cp -f "config/license/public.key" "${bin_dir}/public.key"
+    echo "→ 已同步授权公钥：${bin_dir}/public.key"
+  fi
 fi
 
 # 启动器：纯 Go、CGO 关、GUI 子系统（~2MB）。装完以后快捷方式指向它，
