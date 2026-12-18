@@ -1548,6 +1548,7 @@ export default {
     }
   },
   agent: {
+    startChat: 'Start chat',
     taskLabel: 'Task:',
     viewAgents: 'My agents',
     think: 'Thinking',

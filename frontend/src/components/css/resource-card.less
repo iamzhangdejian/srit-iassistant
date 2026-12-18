@@ -92,6 +92,35 @@
   }
   .feature-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
+  /* 「开始对话」入口：贴在标题右侧、卡片右上角星标/更多按钮之前。
+     这是一枚始终可见的动作按钮，不是悬停才出现的图标——用户在这张卡片上
+     最想做的就是进对话，把它藏起来只会逼大家去点标题（那样会打开编辑弹窗）。 */
+  .card-chat-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    margin-right: 60px; /* 避开绝对定位的收藏星标 (right:8 + 28) 与更多按钮 */
+    border: 1px solid color-mix(in srgb, var(--td-brand-color) 35%, transparent);
+    border-radius: var(--app-radius-sm);
+    background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+    color: var(--td-brand-color);
+    font-size: var(--app-text-xs);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--app-motion-fast), border-color var(--app-motion-fast);
+    &:hover {
+      background: color-mix(in srgb, var(--td-brand-color) 14%, transparent);
+      border-color: var(--td-brand-color);
+    }
+    &:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 1px; }
+  }
+  /* 没有更多按钮的卡片（如共享智能体）不需要给星标让位那么宽 */
+  &:not(:has(.more-wrap)) .card-chat-btn { margin-right: 0; }
+
   .builtin-avatar,
   .org-avatar,
   :deep(.agent-avatar) {

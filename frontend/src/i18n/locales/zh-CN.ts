@@ -7618,6 +7618,7 @@ export default {
   },
   agent: {
     viewAgents: '自建智能体',
+    startChat: '开始对话',
     taskLabel: '任务:',
     think: '思考',
     copy: '复制',

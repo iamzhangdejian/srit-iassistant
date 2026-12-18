@@ -7624,6 +7624,7 @@ export default {
   },
   agent: {
     viewAgents: '에이전트 보기',
+    startChat: '대화 시작',
     taskLabel: '작업:',
     think: '사고',
     copy: '복사',

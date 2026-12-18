@@ -7624,6 +7624,7 @@ export default {
   },
   agent: {
     viewAgents: 'エージェントを表示',
+    startChat: 'チャットを開始',
     taskLabel: 'タスク:',
     think: '思考中',
     copy: 'コピー',

@@ -174,6 +174,12 @@
                 <div class="card-header-left">
                   <ResourceCardAvatar kind="agent" :emoji="agent.is_builtin ? undefined : agent.avatar" />
                   <span class="card-title" :title="agent.name">{{ agent.name }}</span>
+                  <button type="button" class="card-chat-btn"
+                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                    @click.stop="handleChatWithAgent(agent)">
+                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
+                    <span>{{ $t('agent.startChat') }}</span>
+                  </button>
                 </div>
                 <t-popup
                   v-if="agent.isMine && (canManageAgent(agent) || authStore.hasRole('contributor') || authStore.hasRole('admin'))"
@@ -351,6 +357,12 @@
                   <!-- 内置智能体使用简洁图标 -->
                   <ResourceCardAvatar kind="agent" :emoji="agent.is_builtin ? undefined : agent.avatar" />
                   <span class="card-title" :title="agent.name">{{ agent.name }}</span>
+                  <button type="button" class="card-chat-btn"
+                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                    @click.stop="handleChatWithAgent(agent)">
+                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
+                    <span>{{ $t('agent.startChat') }}</span>
+                  </button>
                 </div>
                 <t-popup v-if="canManageAgent(agent) || authStore.hasRole('contributor') || authStore.hasRole('admin')"
                   :visible="openMoreAgentId === agent.id" trigger="click" overlayClassName="card-more-popup"
@@ -505,6 +517,12 @@
                 <div class="card-header-left">
                   <ResourceCardAvatar kind="agent" :emoji="shared.agent?.avatar" />
                   <span class="card-title" :title="shared.agent?.name">{{ shared.agent?.name }}</span>
+                  <button v-if="shared.agent" type="button" class="card-chat-btn"
+                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                    @click.stop="handleChatWithAgent(shared.agent)">
+                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
+                    <span>{{ $t('agent.startChat') }}</span>
+                  </button>
                 </div>
                 <t-popup v-if="!shared.is_mine && authStore.hasRole('admin')"
                   :visible="openMoreAgentId === 'shared-tab-' + shared.share_id" trigger="click"
@@ -1301,6 +1319,46 @@ async function handleUseSharedAgentInChat(shared: SharedAgentInfo) {
     }
   } catch (e) {
     console.error('Create session for shared agent failed', e)
+    MessagePlugin.error(t('createChat.messages.createError'))
+  }
+}
+
+/**
+ * 直接在对话里使用这个智能体：新建会话并跳过去，进页面时由 URL 上的
+ * agent_id 把顶部选择器切过去（chat/index.vue 的 onBeforeMount）。
+ *
+ * 卡片本身点击是「编辑」，这里单独挂一个按钮，是因为点卡片进配置页
+ * 之后，用户还得自己找到对话入口、再手动认一次智能体——想用的时候
+ * 反而多绕两步。
+ */
+const handleChatWithAgent = async (agent: DisplayAgent | AgentWithUI) => {
+  if (!agent?.id) return
+  openMoreAgentId.value = null
+  useSettingsStore().selectAgent(agent.id, ('source_tenant_id' in agent ? agent.source_tenant_id : null) as string | null)
+  try {
+    const res = await createSessions({})
+    const sessionId = res?.data?.id
+    if (!sessionId) {
+      MessagePlugin.error(t('createChat.messages.createFailed'))
+      return
+    }
+    const now = new Date().toISOString()
+    useMenuStore().updataMenuChildren({
+      title: t('createChat.newSessionTitle'),
+      path: `chat/${sessionId}`,
+      id: sessionId,
+      isMore: false,
+      isNoTitle: true,
+      created_at: now,
+      updated_at: now
+    })
+    useMenuStore().changeIsFirstSession(false)
+    router.push({
+      path: `/platform/chat/${sessionId}`,
+      query: { agent_id: agent.id },
+    })
+  } catch (e) {
+    console.error('Create session for agent failed', e)
     MessagePlugin.error(t('createChat.messages.createError'))
   }
 }

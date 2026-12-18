@@ -7623,6 +7623,7 @@ export default {
   },
   agent: {
     viewAgents: '自建智能體',
+    startChat: '開始對話',
     taskLabel: '任務:',
     think: '思考',
     copy: '複製',

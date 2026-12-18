@@ -7624,6 +7624,7 @@ export default {
   },
   agent: {
     viewAgents: 'Показать агентов',
+    startChat: 'Начать чат',
     taskLabel: 'Задача:',
     think: 'Размышление',
     copy: 'Копировать',
