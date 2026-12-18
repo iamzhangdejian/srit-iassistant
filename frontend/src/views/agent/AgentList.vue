@@ -1334,7 +1334,10 @@ async function handleUseSharedAgentInChat(shared: SharedAgentInfo) {
 const handleChatWithAgent = async (agent: DisplayAgent | AgentWithUI) => {
   if (!agent?.id) return
   openMoreAgentId.value = null
-  useSettingsStore().selectAgent(agent.id, ('source_tenant_id' in agent ? agent.source_tenant_id : null) as string | null)
+  const sourceTenantId = 'source_tenant_id' in agent ? (agent.source_tenant_id as string | null) : null
+  const settingsStore = useSettingsStore()
+  const menuStore = useMenuStore()
+  settingsStore.selectAgent(agent.id, sourceTenantId)
   try {
     const res = await createSessions({})
     const sessionId = res?.data?.id
@@ -1343,19 +1346,24 @@ const handleChatWithAgent = async (agent: DisplayAgent | AgentWithUI) => {
       return
     }
     const now = new Date().toISOString()
-    useMenuStore().updataMenuChildren({
+    menuStore.updataMenuChildren({
       title: t('createChat.newSessionTitle'),
       path: `chat/${sessionId}`,
       id: sessionId,
       isMore: false,
       isNoTitle: true,
       created_at: now,
-      updated_at: now
+      updated_at: now,
     })
-    useMenuStore().changeIsFirstSession(false)
+    // 这里没有「附带首条提问」要交代，所以是 false。置 true 是 creatChat
+    // navigateToSession 的做法——它要带着草稿消息一起跳，对话页靠这个标志
+    // 接手；我们没有草稿，置 true 反而会让对话页空等。
+    menuStore.changeIsFirstSession(false)
     router.push({
       path: `/platform/chat/${sessionId}`,
-      query: { agent_id: agent.id },
+      query: sourceTenantId
+        ? { agent_id: agent.id, source_tenant_id: sourceTenantId }
+        : { agent_id: agent.id },
     })
   } catch (e) {
     console.error('Create session for agent failed', e)
