@@ -174,12 +174,6 @@
                 <div class="card-header-left">
                   <ResourceCardAvatar kind="agent" :emoji="agent.is_builtin ? undefined : agent.avatar" />
                   <span class="card-title" :title="agent.name">{{ agent.name }}</span>
-                  <button type="button" class="card-chat-btn"
-                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
-                    @click.stop="handleChatWithAgent(agent)">
-                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
-                    <span>{{ $t('agent.startChat') }}</span>
-                  </button>
                 </div>
                 <t-popup
                   v-if="agent.isMine && (canManageAgent(agent) || authStore.hasRole('contributor') || authStore.hasRole('admin'))"
@@ -279,7 +273,13 @@
                     </t-tooltip>
                   </div>
                 </div>
-                <!-- 右下角：内置 / 来源徽章 / 空间图标+名称 -->
+                <!-- 右下角：先给动作按钮让位，再排内置 / 来源徽章 -->
+                <button type="button" class="card-chat-btn"
+                  :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                  @click.stop="handleChatWithAgent(agent)">
+                  <t-icon name="chat-bubble" size="14px" aria-hidden="true" />
+                  <span>{{ $t('agent.startChat') }}</span>
+                </button>
                 <div v-if="!agent.isMine" class="card-bottom-source">
                   <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
                   <span class="org-source-text">{{ agent.org_name }}</span>
@@ -357,12 +357,6 @@
                   <!-- 内置智能体使用简洁图标 -->
                   <ResourceCardAvatar kind="agent" :emoji="agent.is_builtin ? undefined : agent.avatar" />
                   <span class="card-title" :title="agent.name">{{ agent.name }}</span>
-                  <button type="button" class="card-chat-btn"
-                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
-                    @click.stop="handleChatWithAgent(agent)">
-                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
-                    <span>{{ $t('agent.startChat') }}</span>
-                  </button>
                 </div>
                 <t-popup v-if="canManageAgent(agent) || authStore.hasRole('contributor') || authStore.hasRole('admin')"
                   :visible="openMoreAgentId === agent.id" trigger="click" overlayClassName="card-more-popup"
@@ -450,7 +444,13 @@
                     </t-tooltip>
                   </div>
                 </div>
-                <!-- 右下角：内置 / 来源徽章（我创建 / 同空间其他成员） -->
+                <!-- 右下角：先给动作按钮让位，再排内置 / 来源徽章 -->
+                <button type="button" class="card-chat-btn"
+                  :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                  @click.stop="handleChatWithAgent(agent)">
+                  <t-icon name="chat-bubble" size="14px" aria-hidden="true" />
+                  <span>{{ $t('agent.startChat') }}</span>
+                </button>
                 <div v-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
                   <t-icon name="lock-on" size="12px" />
                   <span>{{ $t('agent.builtin') }}</span>
@@ -517,12 +517,6 @@
                 <div class="card-header-left">
                   <ResourceCardAvatar kind="agent" :emoji="shared.agent?.avatar" />
                   <span class="card-title" :title="shared.agent?.name">{{ shared.agent?.name }}</span>
-                  <button v-if="shared.agent" type="button" class="card-chat-btn"
-                    :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
-                    @click.stop="handleChatWithAgent(shared.agent)">
-                    <t-icon name="chat-bubble" size="15px" aria-hidden="true" />
-                    <span>{{ $t('agent.startChat') }}</span>
-                  </button>
                 </div>
                 <t-popup v-if="!shared.is_mine && authStore.hasRole('admin')"
                   :visible="openMoreAgentId === 'shared-tab-' + shared.share_id" trigger="click"
@@ -587,6 +581,12 @@
                     </t-tooltip>
                   </div>
                 </div>
+                <button v-if="shared.agent" type="button" class="card-chat-btn"
+                  :aria-label="$t('agent.startChat')" :title="$t('agent.startChat')"
+                  @click.stop="handleChatWithAgent(shared.agent)">
+                  <t-icon name="chat-bubble" size="14px" aria-hidden="true" />
+                  <span>{{ $t('agent.startChat') }}</span>
+                </button>
               </div>
             </div>
           </template>
